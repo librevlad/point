@@ -1467,3 +1467,6 @@ Whisper слушает по ключу Groq	Whisper слухає за ключе
 Проба передаёт объект через Point к AI-сервисам, не использующим присланное для обучения; возможен переход между ними. Вход — через Google.	Проба передає об’єкт через Point до AI-сервісів, які не використовують надіслане для навчання; можливий перехід між ними. Вхід — через Google.	The trial sends the item through Point to AI services that do not train on submissions; it may switch between them. Sign-in is with Google.
 Войти и проверить доступность пробы AI	Увійти й перевірити доступність проби AI	Sign in to check AI trial availability
 Не удалось прочитать страницу {0} — PDF не создан	Не вдалося прочитати сторінку {0} — PDF не створено	Could not read page {0}. PDF not created
+В запросе нет букв или цифр	У запиті немає літер або цифр	The query has no letters or digits
+Вопрос отменён	Питання скасовано	Question cancelled
+Нужен ответ на вопрос на устройстве, где запущено действие	Потрібна відповідь на запитання на пристрої, де запущено дію	Answer the question on the device that started the action

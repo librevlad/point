@@ -657,7 +657,7 @@ class DesktopState(
 
         // Новое действие, нажатое рукой, отменяет вопрос прежнего: ответ на него запустил бы
         // работу, о которой человек уже не думает.
-        if (stationTitle != null && !quiet) _inputAsk.value = null
+        if (stationTitle != null && !quiet) dismissInput()
 
         // Одна воронка на все входы (#1269): режим проверяется здесь, а не только на пути
         // клика по экрану. Просьба телефона была единственным входом мимо него — человек
@@ -785,7 +785,10 @@ class DesktopState(
             if (id == PC_TO_PHONE && result is ActionResult.Done) {
                 noteAwaiting(item, id, step, WAITS_FOR_PHONE)
             } else {
-                note(item, id, step, result)
+                val recorded=if(result is ActionResult.NeedsInput && stationTitle==null)
+                    ActionResult.Failure(tr("Нужен ответ на вопрос на устройстве, где запущено действие"),recoverable=true)
+                else result
+                note(item, id, step, recorded)
             }
         }
         return result
@@ -866,8 +869,17 @@ class DesktopState(
         understood: Map<String, String>,
     ): com.point.core.model.Findings {
         val arrived = com.point.core.flow.textArrivedFromTravel(understood)
+        val current=_items.value.firstOrNull{it.obj.id==item.obj.id}?:item
+        val previous=com.point.core.flow.pageCoverageOf(current.obj.metadata)
+        val next=com.point.core.flow.pageCoverageOf(understood)
+        val keepPrimary=previous?.complete==true &&
+            current.obj.metadata[com.point.core.flow.META_OCR_TEXT_CUT]==null &&
+            (next==null||!next.complete||next.total!=previous.total||understood[com.point.core.flow.META_OCR_TEXT_CUT]!=null)
         val kept = arrived?.let { text ->
-            keepTextBesideDocument(java.io.File(item.obj.uri.value), text)?.absolutePath
+            val file=java.io.File(item.obj.uri.value)
+            // Keep a competing partial result under a distinct path before merging metadata.
+            val target=if(keepPrimary)File(file.parentFile,file.name+".alternative-"+java.util.UUID.randomUUID())else file
+            keepTextBesideDocument(target, text)?.absolutePath
         }
         return com.point.core.flow.knowledgeArrivedFromTravel(understood, kept)
     }
@@ -921,7 +933,10 @@ class DesktopState(
         return _phoneCaps.value.filter { action ->
 
             // Одно правило применимости на обе стороны (#1092): вид × признаки.
-            with(com.point.core.flow.PcActionFit) { action.fitsObject(item.obj.state) } && action.id !in mine
+            with(com.point.core.flow.PcActionFit) { action.fitsObject(item.obj.state) } && action.id !in mine &&
+                !(action.id==com.point.core.flow.ReadDocumentCapability.ID.value &&
+                    com.point.core.flow.pageCoverageOf(item.obj.metadata)?.complete==true &&
+                    item.obj.metadata[com.point.core.flow.META_OCR_TEXT_CUT]==null)
         }
             // Одно умение может объявить несколько дверей (#1174) — на экране оно одно.
             .distinctBy { it.id }
@@ -1416,6 +1431,10 @@ class DesktopState(
     fun answerInput(text: String) {
         val ask = _inputAsk.value ?: return
         if (text.isBlank()) return
+        if(ask.actionId==com.point.core.flow.FindCapability.ID.value && !com.point.core.flow.isSearchable(text)) {
+            _message.value=tr("В запросе нет букв или цифр")
+            return
+        }
         _inputAsk.value = null
         val current = _items.value.firstOrNull { it.obj.id == ask.item.obj.id } ?: ask.item
         scope.launch(io) { perform(ask.actionId, current, ask.title, amendment = text) }
@@ -1423,7 +1442,9 @@ class DesktopState(
 
     /** Человек передумал отвечать: вопрос уходит, действие остаётся доступным, как было. */
     fun dismissInput() {
+        val ask=_inputAsk.value?:return
         _inputAsk.value = null
+        note(ask.item,ask.actionId,ask.title,ActionResult.Failure(tr("Вопрос отменён"),recoverable=true))
     }
 
     fun declineCloud() {

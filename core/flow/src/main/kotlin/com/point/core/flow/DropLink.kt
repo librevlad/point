@@ -45,7 +45,22 @@ fun tooHeavyForLink(bytes: Long): String =
 
 /** Сервер Point не принял файл и сказал, почему. */
 fun serverRefusedDrop(reason: String): String =
-    if (reason.isBlank()) tr("Сервер Point не принял файл") else tr("Сервер Point не принял файл: {0}", reason)
+    relayRefusalMessage(reason)?.let { tr("Сервер Point не принял файл: {0}", it) }
+        ?: tr("Сервер Point не принял файл")
+
+/** A bounded structured message, never protocol JSON or an HTML error page. */
+fun relayRefusalMessage(body:String):String? {
+    val raw=body.trim()
+    if(raw.isBlank()||raw.length>16_384)return null
+    if(raw.startsWith("{")){
+        return runCatching {
+            val json=org.json.JSONObject(raw)
+            (json.opt("message") as? String ?: json.optJSONObject("detail")?.opt("message") as? String)
+                ?.trim()?.takeIf{it.isNotBlank()&&it.length<=1000}
+        }.getOrNull()
+    }
+    return raw.takeIf{it.length<=1000&&!it.startsWith("<")}
+}
 
 /** Файла, за которым пришли, на устройстве больше нет. */
 val NO_FILE_FOR_LINK: String get() = tr("Файла больше нет на этом устройстве")

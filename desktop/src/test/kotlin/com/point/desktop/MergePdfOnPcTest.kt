@@ -28,7 +28,7 @@ class MergePdfOnPcTest {
     }
 
     private fun set(vararg files: File): PointObject {
-        val manifest = tmp.newFile("Набор.list").apply { writeText(files.joinToString("\n") { it.absolutePath }) }
+        val manifest = tmp.newFile(java.util.UUID.randomUUID().toString()+".list").apply { writeText(files.joinToString("\n") { it.absolutePath }) }
         return PointObject("set", COLLECTION_MIME, ScratchRef(manifest.absolutePath), ObjectState(ObjectKind.COLLECTION))
     }
 
@@ -36,9 +36,7 @@ class MergePdfOnPcTest {
     fun `картинки набора становятся страницами A4`() = runBlocking {
         val tall = picture("a.png", 300, 400)
         val wide = picture("b.png", 400, 300)
-        val text = tmp.newFile("c.txt").apply { writeText("не картинка") }
-
-        val result = PcMergePdfRealizer(PcScratchStore(tmp.newFolder())).perform(set(tall, wide, text), null)
+        val result = PcMergePdfRealizer(PcScratchStore(tmp.newFolder())).perform(set(tall, wide), null)
 
         val made = (result as ActionResult.Success).result
         assertEquals(ObjectKind.PDF, made.type)
@@ -61,5 +59,15 @@ class MergePdfOnPcTest {
         val result = PcMergePdfRealizer(PcScratchStore(tmp.newFolder())).perform(set(text, other), null)
 
         assertTrue(result is ActionResult.Failure)
+    }
+
+    @Test fun missingOrNonImagePageRefusesWholeDocument()=runBlocking{
+        val tall=picture("valid.png",100,100)
+        val absent=File(tmp.root,"missing.png")
+        val text=tmp.newFile("note.txt").apply{writeText("not a picture")}
+        val writer=PcMergePdfRealizer(PcScratchStore(tmp.newFolder()))
+        assertTrue(writer.perform(set(tall,absent),null) is ActionResult.Failure)
+        val obj=set(tall,text)
+        assertTrue(writer.perform(obj,null) is ActionResult.Failure)
     }
 }

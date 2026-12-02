@@ -103,4 +103,23 @@ class InboxTest {
         assertEquals(address, item.obj.metadata[META_ENTITY_URL])
         assertTrue("адрес есть — признак ссылки обязан стоять", item.obj.state.has(Feature.HAS_URL))
     }
+
+    @Test fun generatedCollectionSurvivesTemporaryFolderRemovalAndReopen(){
+        val root=tmp.newFolder("managed")
+        val temp=tmp.newFolder("rendered")
+        java.io.File(temp,"page-001.png").writeBytes(byteArrayOf(1,2,3))
+        java.io.File(temp,"page-002.png").writeBytes(byteArrayOf(4,5,6))
+        val result=com.point.core.model.ResultObject(ObjectKind.COLLECTION,COLLECTION_MIME,
+            com.point.core.model.ScratchRef(temp.absolutePath))
+        val item=Inbox(root).land(result)!!
+        temp.deleteRecursively()
+        val reopened=Inbox(root).addFile(item.obj.uri.value)
+        assertEquals(ObjectKind.COLLECTION,reopened.obj.state.kind)
+        assertEquals(2,collectionChildren(reopened.obj).size)
+        assertTrue(collectionChildren(reopened.obj).all{java.io.File(it).isFile})
+        val ordinary=java.io.File(root,"ordinary.list").apply{writeText("hello")}
+        assertTrue(Inbox(root).addFile(ordinary.absolutePath).obj.state.kind!=ObjectKind.COLLECTION)
+        assertEquals(1,Inbox(root).sweep(Long.MAX_VALUE)-1)
+        assertFalse(java.io.File(reopened.obj.uri.value).exists())
+    }
 }

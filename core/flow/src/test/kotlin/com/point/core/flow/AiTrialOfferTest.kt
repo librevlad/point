@@ -18,7 +18,8 @@ class AiTrialOfferTest {
         val offer = aiTrialOfferOf(signedIn = false, quota = null, offer = serverHasTrial)!!
 
         assertEquals(false, offer.signedIn)
-        assertTrue(aiTrialTitle(offer).contains("30"))
+        assertTrue(!aiTrialTitle(offer).contains("30"))
+        assertTrue(aiTrialTitle(offer).contains("AI"))
     }
 
     @Test

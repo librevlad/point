@@ -303,17 +303,6 @@ class FallbackLlmClientTest {
             return ResultObject(ObjectKind.TEXT, "text/markdown", ScratchRef("/out/$tag"))
         }
     }
-}
-
-/** Память об исходах для тестов цепочки — настоящая, но без диска. */
-internal class TestAiFacts : com.point.core.flow.AiFacts {
-    val seen = mutableMapOf<String, com.point.core.flow.AiOutcome>()
-    override fun all(): Map<String, com.point.core.flow.AiFact> =
-        seen.mapValues { com.point.core.flow.AiFact(it.value, 0L) }
-    override fun remember(providerId: String, outcome: com.point.core.flow.AiOutcome) {
-        seen[providerId] = outcome
-    }
-
     @Test
     fun `cancellation never sends the object to a fallback provider`() = runTest {
         var second = false
@@ -357,5 +346,15 @@ internal class TestAiFacts : com.point.core.flow.AiFacts {
         val result = runCatching { client.run(obj, "hi") }
         assertEquals(chainClosedBy(PrivacyLevel.DEVICE_ONLY), result.exceptionOrNull()?.message)
         assertFalse(second)
+    }
+}
+
+/** Память об исходах для тестов цепочки — настоящая, но без диска. */
+internal class TestAiFacts : com.point.core.flow.AiFacts {
+    val seen = mutableMapOf<String, com.point.core.flow.AiOutcome>()
+    override fun all(): Map<String, com.point.core.flow.AiFact> =
+        seen.mapValues { com.point.core.flow.AiFact(it.value, 0L) }
+    override fun remember(providerId: String, outcome: com.point.core.flow.AiOutcome) {
+        seen[providerId] = outcome
     }
 }

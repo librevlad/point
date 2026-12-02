@@ -72,6 +72,13 @@ class Inbox(private val dir: File, private val pdf: PdfText = PdfBoxText()) {
 
     fun addFile(path: String): InboxItem {
         val f = File(path)
+        // Only Point-owned manifests, not arbitrary .list attachments, reopen as collections.
+        val parent=f.canonicalFile.parentFile
+        if(f.isFile && f.extension=="list" && parent?.parentFile==collectionsDir().canonicalFile &&
+            parent.name.matches(Regex("[0-9a-f-]{36}"))) {
+            val children=f.readLines().filter{it.isNotBlank()}
+            if(children.isNotEmpty())return collectionItem(f,children)
+        }
         return wrap(f, mimeFor(f.name), mapOf("name" to f.name))
     }
 
@@ -118,16 +125,37 @@ class Inbox(private val dir: File, private val pdf: PdfText = PdfBoxText()) {
             ordered.map(File::getAbsolutePath),
             name = known["name"]?.takeIf { it.isNotBlank() },
             order = known[com.point.core.flow.META_COLLECTION_ORDER],
+            sourceRoot=set,
         )
     }
 
     /** Один вид набора на всё, что им становится (#1099): манифест путей и объект-коллекция. */
-    private fun collection(paths: List<String>, name: String? = null, order: String? = null): InboxItem {
-        dir.mkdirs()
-        val safe = uniqueChildName(dir.list()?.toSet() ?: emptySet(), tr("Набор.list"))
-        val manifest = File(dir, safe)
-        manifest.writeText(paths.joinToString(separator = System.lineSeparator()))
-        return InboxItem(
+    private fun collectionsDir()=File(dir,"collections")
+
+    private fun collection(paths: List<String>, name: String? = null, order: String? = null,
+        sourceRoot:File?=null): InboxItem {
+        val bundle=File(collectionsDir(),UUID.randomUUID().toString())
+        check(bundle.mkdirs())
+        try {
+            val durable=if(sourceRoot!=null) paths.map{path->
+                val source=File(path)
+                val relative=source.relativeTo(sourceRoot)
+                val dest=File(File(bundle,"parts"),relative.path)
+                dest.parentFile.mkdirs()
+                source.copyTo(dest,overwrite=false)
+                dest.absolutePath
+            } else paths
+            val manifest=File(bundle,tr("Набор.list"))
+            manifest.writeText(durable.joinToString(separator=System.lineSeparator()))
+            return collectionItem(manifest,durable,name,order)
+        }catch(e:Exception){
+            bundle.deleteRecursively()
+            throw e
+        }
+    }
+
+    private fun collectionItem(manifest:File,paths:List<String>,name:String?=null,order:String?=null):InboxItem =
+        InboxItem(
             com.point.core.model.PointObject(
                 id = java.util.UUID.randomUUID().toString(),
                 mime = COLLECTION_MIME,
@@ -140,7 +168,6 @@ class Inbox(private val dir: File, private val pdf: PdfText = PdfBoxText()) {
                 ).toMap(),
             ),
         )
-    }
 
     fun sweep(olderThan: Long): Int {
         var removed = 0
@@ -150,6 +177,10 @@ class Inbox(private val dir: File, private val pdf: PdfText = PdfBoxText()) {
                     removed++
                 }
             }
+        }
+        collectionsDir().listFiles()?.filter(File::isDirectory)?.forEach{bundle->
+            val manifest=bundle.listFiles()?.firstOrNull{it.isFile&&it.extension=="list"}
+            if(manifest!=null && manifest.lastModified()<olderThan && bundle.deleteRecursively())removed++
         }
         return removed
     }

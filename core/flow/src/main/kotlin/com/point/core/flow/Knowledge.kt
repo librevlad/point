@@ -103,7 +103,8 @@ fun mergeKnowledge(
     val previousRef = textRefForTravel(known)
     val nextRef = textRefForTravel(fresh)
     if (previousCoverage?.complete == true && previousRef != null && known[META_OCR_TEXT_CUT] == null &&
-        (fresh[META_OCR_TEXT_CUT] != null || nextCoverage?.let { !it.complete || it.total != previousCoverage.total } == true)
+        (fresh[META_OCR_TEXT_CUT] != null || (nextRef != null && nextCoverage == null) ||
+            nextCoverage?.let { !it.complete || it.total != previousCoverage.total } == true)
     ) {
         val rest = withoutKnowledge(fresh, setOf(META_OCR_TEXT_REF, META_READ_TEXT, investigationKey(KnownCapabilities.IMAGE_TEXT)))
         val merged = mergeKnowledge(known, rest, refreshable, region)

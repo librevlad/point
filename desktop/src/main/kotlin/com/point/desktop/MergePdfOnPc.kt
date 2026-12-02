@@ -68,7 +68,9 @@ internal suspend fun picturesToPdf(
     name: String,
     page: suspend (File) -> PdfPicture?,
 ): ActionResult {
-    val files = collectionFiles(input, children)
+    // Do not use collectionFiles: it deliberately filters missing files.
+    val files = com.point.core.flow.inCollectionOrder(children(input).map(::File),
+        com.point.core.flow.collectionOrder(input.metadata)) { it.name }
 
     var pages = 0
     var wholeFrames = 0
