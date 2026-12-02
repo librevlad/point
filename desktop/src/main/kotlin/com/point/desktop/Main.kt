@@ -266,6 +266,8 @@ fun main(args: Array<String>) {
                     store = excelStore,
                     known = pcKnowledge,
                     rasterReader = PcDocumentRaster,
+                    pdfRasterizer = PcPdfRasterizer(),
+                    cloudPrivacy = PcCloudPrivacy(pointDir),
                 ),
             ),
             com.point.core.flow.UnderstandRealizer(pcLlm),

@@ -121,9 +121,6 @@ internal fun mergeVisionBands(bands:List<VisionBand>,answers:Map<Int,List<Vision
                 if(line.kind=="unread")review+=PrintReview("",line.box,"model-unread",0f)
                 continue
             }
-            if(primary.lines.any{it!==line&&it.kind=="graphic"&&overlap(it.box,line.box)>=0.85f}){
-                review+=PrintReview(line.text,line.box,"model-graphic-overlap",0f);continue
-            }
             val near=secondary?.lines.orEmpty().withIndex().filter{it.index !in used&&sameLine(line.box,it.value.box)}
             val matching=near.filter{it.value.kind=="print"&&normalized(it.value.text)==normalized(line.text)}
             val match=matching.singleOrNull()
@@ -132,6 +129,12 @@ internal fun mergeVisionBands(bands:List<VisionBand>,answers:Map<Int,List<Vision
                 near.forEach{used+=it.index;review+=PrintReview(it.value.text,it.value.box,"model-disagreement",0f)}
                 blocked+=line.box
                 continue
+            }
+            // A seal may overlap legitimate printed text. Reject a same-sized graphic
+            // conflict, not every line within the broad bounding rectangle of a seal.
+            if(match==null && primary.lines.any{it.kind=="graphic" && sameLine(it.box,line.box) &&
+                it.box.height<=line.box.height*1.8f && it.box.width<=line.box.width*1.8f}){
+                review+=PrintReview(line.text,line.box,"model-graphic-overlap",0f);continue
             }
             if(match!=null)used+=match.index
             else review+=PrintReview(line.text,line.box,"model-single-reading",0.5f)
@@ -160,9 +163,16 @@ internal fun mergeVisionBands(bands:List<VisionBand>,answers:Map<Int,List<Vision
 
 /** Use existing provider privacy/billing rules. Bound requests, first pass before corroboration. */
 internal class VisionPageReader(private val providers:List<LlmClient>,private val cropper:EvidenceCropper,
-    private val store:ObjectStore) {
+    private val store:ObjectStore,private val privacy:CloudPrivacySettings?=null) {
+    private fun allowed(client:LlmClient):Boolean {
+        val level=privacy?.level() ?: return true
+        if(level==PrivacyLevel.DEVICE_ONLY)return false
+        // These composite clients perform their own per-service checks.
+        if(client is FallbackLlmClient || client is UserKeyLlmClient)return true
+        return allowedAt(level,promiseOfService(client.serviceId))
+    }
     suspend fun read(input:PointObject,width:Int,height:Int,raw:AtomLayer?):VisionPageResult? {
-        val clients=providers.filter{it.configured&&it.canHandle(input)&&(it.strongVision||it is FallbackLlmClient)}
+        val clients=providers.filter{allowed(it)&&it.configured&&it.canHandle(input)&&(it.strongVision||it is FallbackLlmClient)}
             .sortedByDescending{it.strongVision}
         if(clients.isEmpty())return null
         val bands=visionBands(width,height)
@@ -170,7 +180,7 @@ internal class VisionPageReader(private val providers:List<LlmClient>,private va
         val replies=linkedMapOf<Int,MutableList<VisionBandAnswer>>()
         var calls=0
         suspend fun ask(band:VisionBand,client:LlmClient,avoid:Set<String>):VisionBandAnswer? {
-            if(calls>=10)return null
+            if(calls>=10||!allowed(client))return null
             val cut=cropper.crop(CropEvidence(input.uri.value,band.crop,0,CropPurpose.READING))?:return null
             if(cut.bytes.isEmpty()||cut.bytes.size>16*1024*1024||cut.widthPx<=0||cut.heightPx<=0)return null
             val extension=when(cut.extension.lowercase()){"jpg","jpeg"->"jpg";"png"->"png";else->return null}
@@ -178,7 +188,7 @@ internal class VisionPageReader(private val providers:List<LlmClient>,private va
             try{
                 File(ref.value).writeBytes(cut.bytes)
                 val crop=PointObject("vision-band-"+band.number,if(extension=="png")"image/png" else "image/jpeg",ref,ObjectState(ObjectKind.IMAGE))
-                if(!client.canHandle(crop))return null
+                if(!allowed(client)||!client.canHandle(crop))return null
                 calls++
                 val result=withTimeoutOrNull(22_000L){client.run(crop,VISION_REGION_PROMPT,avoid)}?:return null
                 val answer=File(result.uri.value)

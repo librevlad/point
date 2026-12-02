@@ -58,6 +58,7 @@ class ExcelRealizer(
     private val atomReader: AtomRecognizer? = null,
     private val montageEncoder: RegionMontageEncoder? = null,
     private val pdfRasterizer: PdfRasterizer? = null,
+    private val cloudPrivacy: CloudPrivacySettings? = null,
 ) : Realizer {
 
     constructor(
@@ -70,19 +71,23 @@ class ExcelRealizer(
         atomReader: AtomRecognizer? = null,
         montageEncoder: RegionMontageEncoder? = null,
         pdfRasterizer: PdfRasterizer? = null,
+        cloudPrivacy: CloudPrivacySettings? = null,
     ) : this(providers, writer, cropper, store, known, RECROP_TIMEOUT_MS, rasterReader = rasterReader,
-        atomReader = atomReader, montageEncoder = montageEncoder, pdfRasterizer = pdfRasterizer)
+        atomReader = atomReader, montageEncoder = montageEncoder, pdfRasterizer = pdfRasterizer, cloudPrivacy=cloudPrivacy)
 
     override val capabilityId = ExcelCapability.ID
 
     override suspend fun perform(input: PointObject, amendment: String?): ActionResult =
         withContext(Dispatchers.IO) {
             runCatching {
+                if(cloudPrivacy?.level()==PrivacyLevel.DEVICE_ONLY)
+                    return@runCatching ActionResult.Failure(chainClosedBy(PrivacyLevel.DEVICE_ONLY),recoverable=true)
                 if (input.state.kind == ObjectKind.COLLECTION) pagesToSheet(input)
                 else if (input.state.kind == ObjectKind.PDF && pdfRasterizer != null) {
                     val image = pdfRasterizer.rasterizeSinglePage(input)
                     if (image == null) pageToSheet(input) else try {
-                        pageToSheet(PointObject(input.id, "image/jpeg", image, ObjectState(ObjectKind.IMAGE)))
+                        val mime=if(File(image.value).extension.equals("png",true))"image/png" else "image/jpeg"
+                        pageToSheet(PointObject(input.id, mime, image, ObjectState(ObjectKind.IMAGE)))
                     } finally { File(image.value).delete() }
                 } else pageToSheet(input)
             }.getOrElse {
@@ -167,10 +172,12 @@ class ExcelRealizer(
 
     private suspend fun visionFirstSheet(input:PointObject):ActionResult? {
         val raster=rasterReader?.read(input.uri.value) ?: return null
-        val reader=VisionPageReader(providers,cropper,store)
+        val reader=VisionPageReader(providers,cropper,store,cloudPrivacy)
         val raw=known.layerOf(input)?.takeIf { it.transform?.rotationDegrees in listOf(null,0) }
         reportStage(tr("Читаю документ по областям"))
-        val result=reader.read(input,raster.rawWidth,raster.rawHeight,raw) ?: return null
+        val result=reader.read(input,raster.rawWidth,raster.rawHeight,raw)
+            ?: return if(cloudPrivacy?.level()==PrivacyLevel.NO_TRAINING)
+                ActionResult.Failure(chainClosedBy(PrivacyLevel.NO_TRAINING),recoverable=true) else null
         if(result.layer.atoms.isEmpty())return ActionResult.Failure(
             tr("Модель не смогла прочитать документ по областям"),recoverable=true)
         val spatial=reconstructedSpatialDocument(result.layer,raster)
@@ -382,6 +389,11 @@ class ExcelRealizer(
 
         val ordered = providers
             .filter { it.configured && it.canHandle(input) }
+            .filter { client ->
+                val level=cloudPrivacy?.level() ?: PrivacyLevel.DEFAULT
+                level!=PrivacyLevel.DEVICE_ONLY && (client is FallbackLlmClient || client is UserKeyLlmClient ||
+                    allowedAt(level,promiseOfService(client.serviceId)))
+            }
             .sortedByDescending { it.strongVision }
 
         val layouts = mutableListOf<DocumentLayout>()

@@ -46,4 +46,11 @@ class VisionPageReadingTest {
         assertTrue(result.review.any{it.reason=="model-region-unread"})
         assertEquals(1,result.layer.atoms.size)
     }
+
+    @Test fun sourceTextOverlappingLargeSealIsNotAutomaticallyErased() {
+        val seal=VisionLine(Box(0f,0f,300f,300f),"","graphic")
+        val reply=VisionBandAnswer(listOf(line,seal),true,"first")
+        val result=mergeVisionBands(listOf(band),mapOf(1 to listOf(reply)),null,1)
+        assertEquals(listOf("001"),result.layer.atoms.map{it.text})
+    }
 }
