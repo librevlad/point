@@ -1,0 +1,3 @@
+# Native Office reconstruction
+
+The model-first reader is shared by Excel and the existing network Word+ image action. Local Word stays local. The original is a separately identified reference. Excel's first data sheet groups connected measured cells into independent tables; the active sheet is now the native physical cell grid for vision exports. The exact-position shapes remain on a separate visual draft tab. Word uses a fixed native table grid with horizontal and vertical merged cells, measured widths, minimum row heights and alignment. If the grid cannot represent the page without collisions or Word's column limit, it falls back to readable positioned-order text and retains the review appendix. Real Office rendering and private corpus comparison remain necessary.

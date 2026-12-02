@@ -171,35 +171,19 @@ class ExcelRealizer(
     }
 
     private suspend fun visionFirstSheet(input:PointObject):ActionResult? {
-        val raster=rasterReader?.read(input.uri.value) ?: return null
-        val reader=VisionPageReader(providers,cropper,store,cloudPrivacy)
-        val raw=known.layerOf(input)?.takeIf { it.transform?.rotationDegrees in listOf(null,0) }
-        reportStage(tr("Читаю документ по областям"))
-        val result=reader.read(input,raster.rawWidth,raster.rawHeight,raw)
-            ?: return if(cloudPrivacy?.level()==PrivacyLevel.NO_TRAINING)
-                ActionResult.Failure(chainClosedBy(PrivacyLevel.NO_TRAINING),recoverable=true) else null
-        if(result.layer.atoms.isEmpty())return ActionResult.Failure(
-            tr("Модель не смогла прочитать документ по областям"),recoverable=true)
-        val spatial=reconstructedSpatialDocument(result.layer,raster)
-            ?:return ActionResult.Failure(tr("Не удалось восстановить расположение текста"),recoverable=true)
+        val raster=rasterReader ?: return null
+        val office=VisionOfficeReader(providers,raster,cropper,store,known,cloudPrivacy)
+        val read=when(val outcome=office.read(input)){
+            VisionOfficeReader.Outcome.Unavailable->return null
+            is VisionOfficeReader.Outcome.Refused->return ActionResult.Failure(outcome.reason,recoverable=true)
+            is VisionOfficeReader.Outcome.Ready->outcome.read
+        }
         reportStage(tr("Собираю файл"))
-        val original=originalPage(input.uri.value)
-        val rows=result.layer.lines().map { line->line.map{it.text} }
-        val ref=writer.write(SheetPlan(rows,emptySet(),original=original,spatial=spatial,
-            printReview=result.review,printChecked=true,visionRead=true))
-        return ActionResult.Success(ResultObject(ObjectKind.OFFICE,XLSX_MIME,ref,buildMap {
-            put("op","excel")
-            put("name",tr("таблица.xlsx"))
-            put("document.reconstruction","draft")
-            put("document.reading","vision-regions")
-            put("document.geometry","spatial-sheet")
-            put("document.original",if(original!=null)"attached" else "unavailable")
-            put("document.vision.regions","${result.read}/${result.total}")
-            put("document.vision.corroborated",result.corroborated.toString())
-            put("document.vision.lines",result.layer.atoms.size.toString())
-            put("document.vision.review",result.review.size.toString())
-            put("document.vision.calls",result.calls.toString())
-        }))
+        val plan=spatialDataPlan(read.page).copy(original=read.original,spatial=read.page,
+            printReview=read.result.review,printChecked=true,visionRead=true)
+        val ref=writer.write(plan)
+        return ActionResult.Success(ResultObject(ObjectKind.OFFICE,XLSX_MIME,ref,
+            read.metadata()+mapOf("op" to "excel","name" to tr("таблица.xlsx"),"document.geometry" to "spatial-sheet")))
     }
 
     /**

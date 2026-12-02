@@ -9,6 +9,7 @@ import com.point.core.model.PointObject
 import com.point.core.model.ResultObject
 import com.point.core.model.tr
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -76,12 +77,27 @@ class WordPlusRealizer(
     private val known: CurrentKnowledge,
     private val docx: DocxWriter,
     private val recognizer: TextRecognizer,
+    private val visionOffice: VisionOfficeReader? = null,
 ) : Realizer {
     override val capabilityId = WordPlusCapability.ID
 
     override suspend fun perform(input: PointObject, amendment: String?): ActionResult =
         withContext(Dispatchers.IO) {
             runCatching {
+                if(input.state.kind==ObjectKind.IMAGE && readingModeOf(input.metadata)!=ReadingMode.HANDWRITTEN){
+                    when(val outcome=visionOffice?.read(input)){
+                        is VisionOfficeReader.Outcome.Refused->return@runCatching ActionResult.Failure(outcome.reason,recoverable=true)
+                        is VisionOfficeReader.Outcome.Ready->{
+                            val read=outcome.read
+                            reportStage(tr("Собираю документ"))
+                            val ref=docx.writeSpatial(read.page,read.original,read.result.review)
+                            return@runCatching ActionResult.Success(ResultObject(ObjectKind.OFFICE,DOCX_MIME,ref,
+                                read.metadata()+mapOf("op" to "to-word-plus","name" to tr("документ.docx"),
+                                    "document.geometry" to if(SpatialWordXml.table(read.page)!=null)"native-grid" else "readable-blocks")))
+                        }
+                        else->Unit
+                    }
+                }
 
                 // Сначала то, что Point уже знает (#1031, #1138): снятый слой слов и
                 // прочитанный текст живут в графе, и читать кадр заново незачем.
@@ -132,7 +148,10 @@ class WordPlusRealizer(
                         ),
                     )
                 }
-            }.getOrElse { ActionResult.Failure(it.message ?: tr("Не удалось оформить документ"), recoverable = true) }
+            }.getOrElse {
+                if(it is CancellationException)throw it
+                ActionResult.Failure(it.message ?: tr("Не удалось оформить документ"), recoverable = true)
+            }
         }
 
     private companion object {

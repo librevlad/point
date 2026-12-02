@@ -53,7 +53,9 @@ class OoxmlSpreadsheetWriter(
                 .let { if(hasReview) it.replace("""name="Таблица"""", """name="${attrXml(com.point.core.model.tr("Данные (черновик)"))}"""") else it }
             // Open the physical draft rather than an unstyled data sheet. Keep sheet1 for
             // existing importers and data users, and leave the source on its own tab.
-            val active = if(spatial!=null) { if(hasCand) 3 else 2 } else { if(hasCand) 2 else 1 }
+            val active = if(spatial!=null) {
+                if(plan.visionRead) { if(hasCand) 2 else 1 } else { if(hasCand) 3 else 2 }
+            } else { if(hasCand) 2 else 1 }
             zip.put("xl/workbook.xml", if(spatial!=null || (hasReview && original!=null)) book.replace("<sheets>",
                 """<bookViews><workbookView activeTab="$active"/></bookViews><sheets>""") else book)
             val sourceRel = if (original != null) """<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>""" else ""
@@ -63,8 +65,12 @@ class OoxmlSpreadsheetWriter(
             zip.put("xl/worksheets/sheet1.xml", sheet(plan, blocks))
             if (hasCand) zip.put("xl/worksheets/sheet2.xml", helperSheet(blocks))
             if (spatial != null) {
-                zip.put("xl/worksheets/sheet4.xml", SpatialSheetXml.sheet(spatial))
-                zip.put("xl/worksheets/sheet5.xml", PageReplicaDrawing.worksheet(spatial))
+                zip.put("xl/worksheets/sheet4.xml", SpatialSheetXml.sheet(spatial).let{
+                    if(plan.visionRead)it.replace("""workbookViewId="0"""","""workbookViewId="0" tabSelected="1"""") else it
+                })
+                zip.put("xl/worksheets/sheet5.xml", PageReplicaDrawing.worksheet(spatial).let{
+                    if(plan.visionRead)it.replace(""" tabSelected="1"""","") else it
+                })
                 zip.put("xl/worksheets/_rels/sheet5.xml.rels", PageReplicaDrawing.RELS)
                 zip.put("xl/drawings/drawing2.xml", PageReplicaDrawing.drawing(spatial))
             }

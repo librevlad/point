@@ -165,6 +165,11 @@ interface DocxWriter {
 
     suspend fun writeReplica(blocks: List<ReplicaBlock>, original: OriginalPage?): ScratchRef =
         write(blocks.flatMap { it.lines }.map { it.text })
+
+    suspend fun writeSpatial(page:SpatialDocument,original:OriginalPage?,review:List<PrintReview>):ScratchRef =
+        writeReplica(page.cells.filter{it.text.isNotBlank()}.sortedBy{it.box.top}.map{
+            ReplicaBlock(listOf(ReplicaLine(it.text,fontHalfPoints=it.fontPt*2,uncertain=it.uncertain)))
+        },original)
 }
 
 interface QrEncoder {

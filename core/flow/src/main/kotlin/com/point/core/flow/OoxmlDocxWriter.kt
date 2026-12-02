@@ -54,6 +54,47 @@ class OoxmlDocxWriter(
             ref
         }
 
+    override suspend fun writeSpatial(page:SpatialDocument,original:OriginalPage?,review:List<PrintReview>):ScratchRef =
+        withContext(Dispatchers.IO) {
+            val image=original?.let{Crop(1,EvidenceImage(it.bytes,it.width,it.height,it.extension))}
+            val table=SpatialWordXml.table(page)
+            val ref=store.newScratchFile("docx")
+            ZipOutputStream(File(ref.value).outputStream().buffered()).use{zip->
+                val images=listOfNotNull(image)
+                zip.put("[Content_Types].xml",contentTypes(images))
+                zip.put("_rels/.rels",ROOT_RELS)
+                if(image!=null){
+                    zip.put("word/_rels/document.xml.rels",documentRels(images))
+                    zip.put("word/"+image.part,image.image.bytes)
+                }
+                val document=buildString{
+                    append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"""")
+                    if(image!=null)append(DRAWING_NAMESPACES)
+                    append("><w:body>")
+                    append(paragraph(ReplicaLine(trReplicaNotice(),fontHalfPoints=16,uncertain=true)))
+                    if(table!=null)append(table)
+                    else page.cells.filter{it.text.isNotBlank()}.sortedWith(compareBy<SpatialCell>{it.box.top}.thenBy{it.box.left})
+                        .forEach{append(paragraph(ReplicaLine(it.text,fontHalfPoints=it.fontPt*2,uncertain=it.uncertain)))}
+                    if(review.isNotEmpty()){
+                        append("""<w:p><w:r><w:br w:type="page"/></w:r></w:p>""")
+                        append(paragraph(ReplicaLine(com.point.core.model.tr("Неподтверждённые варианты чтения, не текст документа"),fontHalfPoints=20,uncertain=true)))
+                        review.forEach{entry->
+                            val location="["+entry.box.left.toInt()+", "+entry.box.top.toInt()+"]"
+                            append(paragraph(ReplicaLine(location+" "+entry.reason+" "+entry.text,fontHalfPoints=18,uncertain=true)))
+                        }
+                    }
+                    if(image!=null){
+                        append("""<w:p><w:r><w:br w:type="page"/></w:r></w:p>""")
+                        append(paragraph(ReplicaLine(com.point.core.model.tr("Оригинал для сверки — не подтверждение подлинности редактируемого текста"),fontHalfPoints=18)))
+                        append(drawing(image,"Original page for comparison",maxHeight=8_600_000L))
+                    }
+                    append("""<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="300" w:right="300" w:bottom="300" w:left="300"/></w:sectPr></w:body></w:document>""")
+                }
+                zip.put("word/document.xml",document)
+            }
+            ref
+        }
+
     private fun replicaDocument(blocks: List<ReplicaBlock>, source: Crop?): String = buildString {
         append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"""")
         if (source != null) append(DRAWING_NAMESPACES)

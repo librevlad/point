@@ -124,7 +124,7 @@ internal fun ruledCells(width: Float, height: Float, rules: List<PageRule>): Lis
     return out
 }
 
-private data class SpatialWord(val text:String,val box:Box,val uncertain:Boolean)
+private data class SpatialWord(val text:String,val box:Box,val uncertain:Boolean,val modelLine:Boolean)
 
 fun spatialDocument(layer: AtomLayer, rawWidth:Int, rawHeight:Int, rawRules:List<PageRule> = emptyList()): SpatialDocument? {
     if (rawWidth <= 0 || rawHeight <= 0 || layer.atoms.isEmpty()) return null
@@ -151,7 +151,8 @@ fun spatialDocument(layer: AtomLayer, rawWidth:Int, rawHeight:Int, rawRules:List
             b.width <= 0 || b.height <= 0 || b.left < -width/50 || b.top < -height/50 ||
             b.right > width*1.02f || b.bottom > height*1.02f) null
         else SpatialWord(atom.text,Box(b.left.coerceIn(0f,width),b.top.coerceIn(0f,height),
-            b.right.coerceIn(0f,width),b.bottom.coerceIn(0f,height)),layer.incomplete != null || atom.confidence < 0.75f)
+            b.right.coerceIn(0f,width),b.bottom.coerceIn(0f,height)),
+            (layer.incomplete != null && atom.reader!="vision-region") || atom.confidence < 0.75f,atom.reader=="vision-region")
     }
     // A partial geometry sheet must not silently drop valid text from the positional layer.
     if (words.isEmpty() || words.size != layer.atoms.count { it.text.isNotBlank() }) return null
@@ -161,13 +162,16 @@ fun spatialDocument(layer: AtomLayer, rawWidth:Int, rawHeight:Int, rawRules:List
     val free=mutableListOf<SpatialWord>()
     words.forEach { word ->
         val i=faces.indexOfFirst { it.contains(word.box.centerX,word.box.centerY) }
-        if (i<0) free+=word else byFace[i]+=word
+        val face=faces.getOrNull(i)
+        val share=if(face==null)0f else (minOf(face.right,word.box.right)-maxOf(face.left,word.box.left)).coerceAtLeast(0f)*
+            (minOf(face.bottom,word.box.bottom)-maxOf(face.top,word.box.top)).coerceAtLeast(0f)/maxOf(1f,word.box.width*word.box.height)
+        if (i<0 || (word.modelLine && share<0.65f)) free+=word else byFace[i]+=word
     }
     fun lines(words:List<SpatialWord>):List<List<SpatialWord>> {
         val rows=mutableListOf<MutableList<SpatialWord>>()
         words.sortedBy { it.box.centerY }.forEach { word ->
             val r=rows.lastOrNull()
-            if (r!=null && abs(r.map { it.box.centerY }.average()-word.box.centerY) <= med*0.55) r+=word
+            if (r!=null && !word.modelLine && r.none{it.modelLine} && abs(r.map { it.box.centerY }.average()-word.box.centerY) <= med*0.55) r+=word
             else rows+=mutableListOf(word)
         }
         return rows.map { it.sortedBy { word -> word.box.left } }

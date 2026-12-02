@@ -9,19 +9,20 @@ internal object SpatialSheetXml {
     fun styles(base:String):String {
         val fonts=sizes.joinToString("") { """<font><sz val="$it"/><name val="Arial"/></font>""" }
         val xfs=buildString {
-            for (i in sizes.indices) for (border in 0..1) for (flag in 0..1) {
+            for (i in sizes.indices) for (border in 0..1) for (flag in 0..1) for (alignment in listOf("left","center","right")) {
                 val fill=if (flag==1) 4 else 0
-                append("""<xf numFmtId="49" fontId="${i+3}" fillId="$fill" borderId="$border" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment vertical="center" horizontal="left" wrapText="1"/></xf>""")
+                append("""<xf numFmtId="49" fontId="${i+3}" fillId="$fill" borderId="$border" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment vertical="center" horizontal="$alignment" wrapText="1"/></xf>""")
             }
         }
         return base.replace("<fonts count=\"3\">","<fonts count=\"${3+sizes.size}\">")
             .replace("</fonts>",fonts+"</fonts>")
-            .replace("<cellXfs count=\"11\">","<cellXfs count=\"${BASE_STYLES+sizes.size*4}\">")
+            .replace("<cellXfs count=\"11\">","<cellXfs count=\"${BASE_STYLES+sizes.size*12}\">")
             .replace("</cellXfs>",xfs+"</cellXfs>")
     }
     private fun style(cell:SpatialCell):Int {
         val size=sizes.indices.minByOrNull { abs(sizes[it]-cell.fontPt) } ?: 5
-        return BASE_STYLES+size*4+(if (cell.border) 2 else 0)+(if (cell.uncertain) 1 else 0)
+        return BASE_STYLES+size*12+(if (cell.border) 6 else 0)+(if (cell.uncertain) 3 else 0)+
+            listOf("left","center","right").indexOf(measuredAlignment(cell)).coerceAtLeast(0)
     }
     private fun escape(text:String) = text.filter { it.code>=32 || it=='\n' || it=='\t' || it=='\r' }
         .replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
