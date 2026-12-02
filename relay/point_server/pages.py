@@ -551,15 +551,17 @@ def drop_audio_page(name: str, download_url: str, mime: str, size: str, left: fl
     услышать десять секунд, человек скачивал файл и искал, чем его открыть.
     """
     title = name or t("Запись")
+    video = mime.startswith("video/")
+    player = ('<video class="player" controls playsinline preload="metadata" src="%s"></video>'
+              if video else '<audio class="player" controls preload="metadata" src="%s"></audio>')
     return page(
         title,
-        "<h1>%s</h1>"
-        '<audio class="player" controls preload="metadata" src="%s"></audio>'
+        ("<h1>%s</h1>" + player +
         "<p class=\"what\">%s%s</p>"
         '<a class="go" href="%s" download>%s</a>'
-        "%s"
+        "%s")
         % (
-            t("Вам прислали запись"),
+            t("Вам прислали файл") if video else t("Вам прислали запись"),
             html.escape(download_url),
             html.escape(title),
             (" · " + html.escape(size)) if size else "",

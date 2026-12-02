@@ -122,7 +122,7 @@ fun aiTrialOfferOf(signedIn: Boolean, quota: PointAiTrial?, offer: PointAiTrial?
     }
 
 fun aiTrialTitle(offer: AiTrialOffer): String = when {
-    !offer.signedIn -> tr("Войти — и {0} AI-действий без ключа", offer.trial)
+    !offer.signedIn -> tr("Войти и проверить доступность пробы AI")
     offer.left > 0 -> tr("Пробных AI-действий осталось: {0} из {1}", offer.left, offer.trial)
     else -> tr("Пробные AI-действия кончились — дальше нужен свой ключ")
 }

@@ -56,11 +56,11 @@ fun isSearchable(query: String): Boolean = foldForSearch(query).isNotEmpty()
 internal fun foldForSearch(raw: CharSequence, onKeep: (Char, Int) -> Unit) {
     var prevKept: Char? = null
     for (i in raw.indices) {
-        val c = raw[i].lowercaseChar()
+        val c = raw[i].lowercaseChar().let { if (it == 'ё') 'е' else it }
         val kept: Char? = when {
             c.isWhitespace() || c in SEARCH_NOISE -> null
             c == '.' || c == ',' ->
-                if (prevKept?.isDigit() == true && nextNonSpaceIsDigit(raw, i)) '.' else null
+                if (prevKept?.isDigit() == true && nextNonSpaceIsDigit(raw, i) && !isThousandsSeparator(raw,i)) '.' else null
             else -> c
         }
         if (kept != null) {
@@ -68,6 +68,19 @@ internal fun foldForSearch(raw: CharSequence, onKeep: (Char, Int) -> Unit) {
             prevKept = kept
         }
     }
+}
+
+// A group of three digits followed by a decimal separator and one or two decimal
+// digits is an unambiguous grouped amount. Preserve dotted dates and item numbers.
+private fun isThousandsSeparator(raw:CharSequence, at:Int):Boolean {
+    if(at==0 || !raw[at-1].isDigit())return false
+    var i=at+1
+    while(i<raw.length && raw[i].isDigit())i++
+    if(i-at!=4 || i>=raw.length || raw[i] !in ".,")return false
+    if(raw[i]==raw[at])return false
+    val start=++i
+    while(i<raw.length && raw[i].isDigit())i++
+    return i-start in 1..2 && (i==raw.length || raw[i] !in ".,")
 }
 
 private fun nextNonSpaceIsDigit(raw: CharSequence, at: Int): Boolean {
@@ -79,7 +92,7 @@ private fun nextNonSpaceIsDigit(raw: CharSequence, at: Int): Boolean {
 internal fun foldForSearch(raw: CharSequence): String =
     buildString { foldForSearch(raw) { ch, _ -> append(ch) } }
 
-private const val SEARCH_NOISE = "-–—«»„“”\"'‘’⚠"
+private const val SEARCH_NOISE = "-–—«»„“”\"'‘’ʼ⚠"
 
 fun foundOnPageLabel(matches: Int): String =
     if (matches == 0) tr("Ничего не нашлось") else tr("Нашлось {0} {1}", matches, placesWord(matches))

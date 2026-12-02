@@ -75,7 +75,8 @@ internal suspend fun picturesToPdf(
     return PDDocument().use { document ->
         for (file in files) {
             reportStage(tr("Страница {0}", pages + 1))
-            val picture = page(file) ?: continue
+            val picture = page(file) ?: return ActionResult.Failure(
+                tr("Не удалось прочитать страницу {0} — PDF не создан",pages+1),recoverable=true)
             document.addPicture(picture.image)
             if (picture.wholeFrame) wholeFrames++
             pages++
