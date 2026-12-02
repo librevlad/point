@@ -31,7 +31,7 @@ class VisionOfficeReader(
         if(result.layer.atoms.isEmpty())return Outcome.Refused(tr("Модель не смогла прочитать документ по областям"))
         val page=reconstructedSpatialDocument(result.layer,raster)
             ?:return Outcome.Refused(tr("Не удалось восстановить расположение текста"))
-        return Outcome.Ready(Read(page,result,originalPage(input.uri.value)))
+        return Outcome.Ready(Read(page.copy(graphics=result.graphics),result,originalPage(input.uri.value)))
     }
 }
 internal fun VisionOfficeReader.Read.metadata():Map<String,String> = mapOf(
@@ -43,4 +43,6 @@ internal fun VisionOfficeReader.Read.metadata():Map<String,String> = mapOf(
     "document.vision.lines" to result.layer.atoms.size.toString(),
     "document.vision.review" to result.review.size.toString(),
     "document.vision.calls" to result.calls.toString(),
+    "document.graphics.regions" to result.graphics.size.toString(),
+    "document.graphics.reference" to if(original!=null&&result.graphics.isNotEmpty())"separate-source-layer" else "unavailable",
 )

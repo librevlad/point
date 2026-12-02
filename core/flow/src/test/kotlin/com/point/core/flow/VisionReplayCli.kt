@@ -26,7 +26,7 @@ fun main(args:Array<String>)=runBlocking {
         }
     }
     val result=mergeVisionBands(bands,replies,null,replies.values.sumOf{it.size})
-    val spatial=reconstructedSpatialDocument(result.layer,DocumentRaster(w,h,w,h,gray))?:error("no coherent reading")
+    val spatial=(reconstructedSpatialDocument(result.layer,DocumentRaster(w,h,w,h,gray))?:error("no coherent reading")).copy(graphics=result.graphics)
     val original=originalPage(source.absolutePath)?:error("unsupported original")
     val ref=OoxmlSpreadsheetWriter(FileBackedStore).write(spatialDataPlan(spatial).copy(original=original,
         spatial=spatial,printReview=result.review,printChecked=true,visionRead=true))

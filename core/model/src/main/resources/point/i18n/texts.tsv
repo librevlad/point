@@ -1464,3 +1464,5 @@ Whisper слушает по ключу Groq	Whisper слухає за ключе
 Не удалось восстановить расположение текста	Не вдалося відновити розташування тексту	Could not reconstruct the text layout
 Проверить чтение	Перевірити читання	Review readings
 Неподтверждённые варианты чтения, не текст документа	Непідтверджені варіанти читання, не текст документа	Unconfirmed reading candidates, not document text
+Графика оригинала	Графіка оригіналу	Original graphics
+Графика исходной страницы, только для сверки	Графіка вихідної сторінки, лише для звіряння	Source page graphics, for comparison only

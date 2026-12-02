@@ -35,12 +35,15 @@ class OoxmlSpreadsheetWriter(
         val original = plan.original
         val spatial = plan.spatial
         val hasReview=plan.printChecked
+        val graphics=if(original!=null)spatial?.graphics.orEmpty().filter{graphicSourceRect(it,original)!=null} else emptyList()
+        val hasGraphics=graphics.isNotEmpty()
         ZipOutputStream(File(ref.value).outputStream().buffered()).use { zip ->
             val sourceTypes = original?.let {
                 """<Default Extension="${it.extension}" ContentType="${it.contentType}"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"""
             }.orEmpty()
             val spatialType = if (spatial != null) """<Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet5.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing2.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>""" else ""
-            zip.put("[Content_Types].xml", contentTypes(hasCand).replace("</Types>", sourceTypes + spatialType + (if(hasReview) """<Override PartName="/xl/worksheets/sheet6.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""" else "") + "</Types>"))
+            val graphicsType=if(hasGraphics) """<Override PartName="/xl/worksheets/sheet7.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing3.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>""" else ""
+            zip.put("[Content_Types].xml", contentTypes(hasCand).replace("</Types>", sourceTypes + spatialType + graphicsType + (if(hasReview) """<Override PartName="/xl/worksheets/sheet6.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""" else "") + "</Types>"))
             zip.put("_rels/.rels", ROOT_RELS)
             val sourceName = attrXml(com.point.core.model.tr("Оригинал для сверки"))
             val sourceSheet = if (original != null) """<sheet name="$sourceName" sheetId="3" r:id="rId4"/>""" else ""
@@ -49,7 +52,9 @@ class OoxmlSpreadsheetWriter(
             val spatialSheet = if (spatial != null) """<sheet name="$spatialName" sheetId="4" r:id="rId5"/><sheet name="$pageName" sheetId="5" r:id="rId6"/>""" else ""
             val reviewName=attrXml(if(plan.visionRead) com.point.core.model.tr("Проверить чтение") else com.point.core.model.tr("Проверить OCR"))
             val reviewSheet=if(hasReview) """<sheet name="$reviewName" sheetId="6" r:id="rId7"/>""" else ""
-            val book = workbook(hasCand).replace("</sheets>", spatialSheet + sourceSheet + reviewSheet + "</sheets>")
+            val graphicsName=attrXml(com.point.core.model.tr("Графика оригинала"))
+            val graphicsSheet=if(hasGraphics) """<sheet name="$graphicsName" sheetId="7" r:id="rId8"/>""" else ""
+            val book = workbook(hasCand).replace("</sheets>", spatialSheet + sourceSheet + graphicsSheet + reviewSheet + "</sheets>")
                 .let { if(hasReview) it.replace("""name="Таблица"""", """name="${attrXml(com.point.core.model.tr("Данные (черновик)"))}"""") else it }
             // Open the physical draft rather than an unstyled data sheet. Keep sheet1 for
             // existing importers and data users, and leave the source on its own tab.
@@ -60,7 +65,8 @@ class OoxmlSpreadsheetWriter(
                 """<bookViews><workbookView activeTab="$active"/></bookViews><sheets>""") else book)
             val sourceRel = if (original != null) """<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>""" else ""
             val spatialRel = if (spatial != null) """<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/><Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet5.xml"/>""" else ""
-            zip.put("xl/_rels/workbook.xml.rels", workbookRels(hasCand).replace("</Relationships>", sourceRel + spatialRel + (if(hasReview) """<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet6.xml"/>""" else "") + "</Relationships>"))
+            val graphicsRel=if(hasGraphics) """<Relationship Id="rId8" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet7.xml"/>""" else ""
+            zip.put("xl/_rels/workbook.xml.rels", workbookRels(hasCand).replace("</Relationships>", sourceRel + spatialRel + graphicsRel + (if(hasReview) """<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet6.xml"/>""" else "") + "</Relationships>"))
             zip.put("xl/styles.xml", if (spatial != null) SpatialSheetXml.styles(STYLES) else STYLES)
             zip.put("xl/worksheets/sheet1.xml", sheet(plan, blocks))
             if (hasCand) zip.put("xl/worksheets/sheet2.xml", helperSheet(blocks))
@@ -74,7 +80,15 @@ class OoxmlSpreadsheetWriter(
                 zip.put("xl/worksheets/_rels/sheet5.xml.rels", PageReplicaDrawing.RELS)
                 zip.put("xl/drawings/drawing2.xml", PageReplicaDrawing.drawing(spatial))
             }
-            if (original != null) zip.putOriginal(original)
+            if (original != null) {
+                zip.putOriginal(original)
+                if(hasGraphics){
+                    zip.put("xl/worksheets/sheet7.xml",GraphicReferenceSheet.worksheet())
+                    zip.put("xl/worksheets/_rels/sheet7.xml.rels",GraphicReferenceSheet.SHEET_RELS)
+                    zip.put("xl/drawings/drawing3.xml",GraphicReferenceSheet.drawing(original,graphics))
+                    zip.put("xl/drawings/_rels/drawing3.xml.rels",GraphicReferenceSheet.drawingRels(original))
+                }
+            }
             if (hasReview) zip.put("xl/worksheets/sheet6.xml", printReviewSheet(plan.printReview,plan.visionRead))
         }
         ref

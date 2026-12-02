@@ -92,6 +92,17 @@ class OoxmlDocxWriter(
                         append("""<w:p><w:r><w:br w:type="page"/></w:r></w:p>""")
                         append(paragraph(ReplicaLine(com.point.core.model.tr("Оригинал для сверки — не подтверждение подлинности редактируемого текста"),fontHalfPoints=18)))
                         append(drawing(image,"Original page for comparison",maxHeight=8_600_000L))
+                        if(original!=null && page.graphics.isNotEmpty()){
+                            append("""<w:p><w:r><w:br w:type="page"/></w:r></w:p>""")
+                            append(paragraph(ReplicaLine(com.point.core.model.tr("Графика исходной страницы, только для сверки"),fontHalfPoints=20,uncertain=true)))
+                            append(paragraph(ReplicaLine(trReplicaNotice(),fontHalfPoints=16,uncertain=true)))
+                            page.graphics.take(64).forEachIndexed{i,region->
+                                val rect=graphicSourceRect(region,original)?:return@forEachIndexed
+                                val label="Source reference "+(i+1)+" ["+rect.box.left.toInt()+", "+rect.box.top.toInt()+"]"
+                                append(paragraph(ReplicaLine(label,fontHalfPoints=18)))
+                                append(drawing(image,label,maxHeight=3_000_000L,sourceRect=rect,drawingId=i+2))
+                            }
+                        }
                     }
                     append("""<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="300" w:right="300" w:bottom="300" w:left="300"/></w:sectPr></w:body></w:document>""")
                 }
@@ -220,18 +231,23 @@ class OoxmlDocxWriter(
         }
     }
 
-    private fun drawing(crop: Crop, alt: String, maxHeight: Long = Long.MAX_VALUE): String = buildString {
-        val cx = minOf(crop.image.widthPx * EMU_PER_PX, MAX_WIDTH_EMU,
-            if (maxHeight == Long.MAX_VALUE) Long.MAX_VALUE else maxHeight * crop.image.widthPx / crop.image.heightPx)
-        val cy = (cx * crop.image.heightPx / crop.image.widthPx).coerceAtLeast(1L)
+    private fun drawing(crop: Crop, alt: String, maxHeight: Long = Long.MAX_VALUE,
+        sourceRect:GraphicSourceRect?=null,drawingId:Int=crop.id): String = buildString {
+        val width=sourceRect?.box?.width?.toInt()?.coerceAtLeast(1)?:crop.image.widthPx
+        val height=sourceRect?.box?.height?.toInt()?.coerceAtLeast(1)?:crop.image.heightPx
+        val cx = minOf(width * EMU_PER_PX, MAX_WIDTH_EMU,
+            if (maxHeight == Long.MAX_VALUE) Long.MAX_VALUE else maxHeight * width / height)
+        val cy = (cx * height / width).coerceAtLeast(1L)
         append("<w:p><w:r><w:drawing>")
         append("""<wp:inline distT="0" distB="0" distL="0" distR="0">""")
         append("""<wp:extent cx="$cx" cy="$cy"/>""")
-        append("""<wp:docPr id="${crop.id}" name="Улика ${crop.id}" descr="${attr(alt)}"/>""")
+        append("""<wp:docPr id="${drawingId}" name="Улика ${drawingId}" descr="${attr(alt)}"/>""")
         append("""<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">""")
         append("<pic:pic>")
-        append("""<pic:nvPicPr><pic:cNvPr id="${crop.id}" name="evidence-${crop.id}"/><pic:cNvPicPr/></pic:nvPicPr>""")
-        append("""<pic:blipFill><a:blip r:embed="${crop.relId}"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>""")
+        append("""<pic:nvPicPr><pic:cNvPr id="${drawingId}" name="evidence-${drawingId}"/><pic:cNvPicPr/></pic:nvPicPr>""")
+        append("""<pic:blipFill><a:blip r:embed="${crop.relId}"/>""")
+        if(sourceRect!=null)append("""<a:srcRect l="${sourceRect.left}" t="${sourceRect.top}" r="${sourceRect.right}" b="${sourceRect.bottom}"/>""")
+        append("<a:stretch><a:fillRect/></a:stretch></pic:blipFill>")
         append("""<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm>""")
         append("""<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>""")
         append("</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>")

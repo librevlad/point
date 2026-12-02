@@ -15,7 +15,8 @@ internal data class VisionBand(val number:Int,val crop:Box,val core:Box)
 internal data class VisionLine(val box:Box,val text:String,val kind:String)
 internal data class VisionBandAnswer(val lines:List<VisionLine>,val complete:Boolean,val service:String="")
 internal data class VisionPageResult(val layer:AtomLayer,val review:List<PrintReview>,
-    val total:Int,val read:Int,val corroborated:Int,val calls:Int)
+    val total:Int,val read:Int,val corroborated:Int,val calls:Int,
+    val graphics:List<OriginalGraphicRegion> = emptyList())
 
 /** Overlapping crops, non-overlapping ownership. No OCR controls page coverage. */
 internal fun visionBands(width:Int,height:Int):List<VisionBand> {
@@ -42,6 +43,7 @@ For adjacent table cells make separate entries. Never join columns. Include head
 For a line you cannot transcribe reliably, return {"kind":"unread","box":[...],"text":""}.
 For handwritten marks, signatures, seals, barcodes, QR codes, logos or other non-text graphics,
 return {"kind":"graphic","box":[...],"text":""}; do not convert them to letters or recreate their contents.
+Mark every visible stamp, barcode and graphic, including partial graphics crossing crop boundaries and overlapping printed text.
 If part of the crop is unreadable set complete=false. An empty printed region has lines=[] and complete=true.
 No markdown, no confidence estimates, no extra keys.
 """
@@ -69,7 +71,7 @@ internal fun parseVisionBand(raw:String,band:VisionBand,service:String=""):Visio
                 band.crop.top+(c[1]/1000*band.crop.height).toFloat(),
                 band.crop.left+(c[2]/1000*band.crop.width).toFloat(),
                 band.crop.top+(c[3]/1000*band.crop.height).toFloat())
-            if(box.centerY<band.core.top||box.centerY>=band.core.bottom)continue
+            if(kind!="graphic"&&(box.centerY<band.core.top||box.centerY>=band.core.bottom))continue
             val text=row.opt("text") as? String ?:return null
             if(kind=="print"){
                 if(text.isBlank()||text.length>1000||text.any{it.isISOControl()})return null
@@ -162,7 +164,9 @@ internal fun mergeVisionBands(bands:List<VisionBand>,answers:Map<Int,List<Vision
     val atoms=accepted.mapIndexed{i,a->a.copy(id="vision-"+i)}
     return VisionPageResult(AtomLayer(atoms,incomplete=if(read<bands.size||review.any{it.reason!="model-single-reading"})"partial model reading" else null),
         review.distinctBy{listOf(it.text,it.box,it.reason)},bands.size,read,
-        atoms.count{it.confidence>=0.85f},calls)
+        atoms.count{it.confidence>=0.85f},calls,
+        originalGraphicRegions(answers.values.flatten().flatMap{it.lines}.filter{it.kind=="graphic"}.map{it.box},
+            bands.maxOfOrNull{it.crop.right}?:0f,bands.maxOfOrNull{it.crop.bottom}?:0f))
 }
 
 /** Use existing provider privacy/billing rules. Bound requests, first pass before corroboration. */

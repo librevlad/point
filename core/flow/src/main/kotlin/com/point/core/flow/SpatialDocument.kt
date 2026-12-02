@@ -12,7 +12,8 @@ data class SpatialCell(
     val box: Box, val text: String, val fontPt: Int, val border: Boolean, val uncertain: Boolean,
     val textLines: List<SpatialTextLine> = emptyList(),
 )
-data class SpatialDocument(val width: Float, val height: Float, val cells: List<SpatialCell>, val detectedCells: Int)
+data class SpatialDocument(val width: Float, val height: Float, val cells: List<SpatialCell>, val detectedCells: Int,
+    val graphics:List<OriginalGraphicRegion> = emptyList())
 
 /** Local line detector. A long, dark run is evidence of a rule, never inferred from text. */
 fun documentRules(raster: DocumentRaster): List<PageRule> {
