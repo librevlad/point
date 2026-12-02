@@ -407,20 +407,22 @@ class PartlyReadScanTest {
 
     @Test fun `nonempty incomplete page keeps knowledge but is retried`() = runTest {
         var incomplete = true
+        val partialText = "початок"
+        val completeText = "початок і кінець"
         val reader = LayerReader { _ ->
-            if (incomplete) AtomLayer(emptyList(), readerText = "початок", incomplete = "timeout")
-            else AtomLayer(emptyList(), readerText = "початок і кінець")
+            if (incomplete) AtomLayer(emptyList(), readerText = partialText, incomplete = "timeout")
+            else AtomLayer(emptyList(), readerText = completeText)
         }
         val realizer = ReadDocumentRealizer(Document(total = 1), reader, keeper)
         val first = scan.learned(realizer.perform(scan, null))
         assertEquals(InvestigationState.INSUFFICIENTLY_INVESTIGATED, stateOf(first))
         assertEquals(emptySet<Int>(), pageCoverageOf(first.metadata)!!.pages)
-        assertTrue(first.text().contains("початок"))
+        assertEquals(partialText, first.text())
         assertTrue(door.accepts(GraphState(first)))
         incomplete = false
         val whole = first.learned(realizer.perform(first, null))
         assertEquals(InvestigationState.FOUND, stateOf(whole))
-        assertEquals("початок і кінець", whole.text())
+        assertEquals(completeText, whole.text())
         assertEquals(listOf(1, 1), reader.read)
     }
 
