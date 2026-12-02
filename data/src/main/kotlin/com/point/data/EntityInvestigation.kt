@@ -38,6 +38,7 @@ import com.point.core.flow.EntityExtractor
 import com.point.core.flow.asFeature
 import com.point.core.flow.asMetaKey
 import com.point.core.flow.isBareClock
+import com.point.core.flow.isPlausibleOcrEmail
 import com.point.core.model.Feature
 import com.point.core.model.ObjectKind
 import com.point.core.model.ObjectState
@@ -188,7 +189,7 @@ internal fun focusedDelta(
     if (source.state.kind in EXTRACTED_KINDS) return Findings()
 
     // «Голое время это никогда не дата, это мусор» (#651): и признака не даёт.
-    val meaningful = entities.filterNot {
+    val meaningful = entities.filter { it.isPlausibleOcrEmail() }.filterNot {
         it.type == com.point.core.flow.EntityType.DATE_TIME && it.isBareClock()
     }
     val features = meaningful.mapNotNullTo(mutableSetOf()) { it.type.asFeature() }
