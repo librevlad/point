@@ -225,6 +225,9 @@ interface ImageCompositor {
 }
 
 interface PdfRasterizer {
+    /** Render only if the source actually has exactly one page. Never silently drop later pages. */
+    suspend fun rasterizeSinglePage(obj:PointObject):ScratchRef? = null
+
 
     /**
      * Страницы документа картинками — и сколько страниц в нём на самом деле.

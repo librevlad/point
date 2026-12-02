@@ -4,7 +4,21 @@ import android.graphics.BitmapFactory
 import com.point.core.flow.DocumentRaster
 import com.point.core.flow.DocumentRasterReader
 
-internal object PhoneDocumentRaster : DocumentRasterReader {
+internal object PhoneDocumentRaster : DocumentRasterReader, com.point.core.flow.RegionMontageEncoder {
+    override fun write(raster:DocumentRaster,path:String):Boolean=runCatching {
+        val bitmap=android.graphics.Bitmap.createBitmap(raster.width,raster.height,android.graphics.Bitmap.Config.ARGB_8888)
+        try {
+            val row=IntArray(raster.width)
+            for(y in 0 until raster.height) {
+                for(x in row.indices){
+                    val v=raster.gray[y*raster.width+x].toInt() and 255
+                    row[x]=android.graphics.Color.rgb(v,v,v)
+                }
+                bitmap.setPixels(row,0,raster.width,0,y,raster.width,1)
+            }
+            java.io.File(path).outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
+        } finally {bitmap.recycle()}
+    }.getOrDefault(false)
     override fun read(path: String): DocumentRaster? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path,bounds)

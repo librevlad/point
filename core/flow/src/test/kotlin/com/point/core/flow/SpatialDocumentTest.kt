@@ -69,4 +69,18 @@ class SpatialDocumentTest {
         javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(drawing.byteInputStream())
         assertTrue(SpatialSheetXml.sheet(page).contains("showRowColHeaders=\"0\""))
     }
+
+    @Test fun `region reread maps improved words without erasing other cells`() {
+        val old=Atom("old","Ax",Box(10f,10f,30f,20f),confidence=0.2f)
+        val other=Atom("other","Keep",Box(100f,100f,140f,112f))
+        val region=RegionTile(Box(0f,0f,50f,30f),Box(10f,10f,110f,70f),listOf(old),Box(0f,0f,50f,30f))
+        val montage=RegionMontage(DocumentRaster(120,80,120,80,ByteArray(9600)),listOf(region),0f,200)
+        val read=AtomLayer(listOf(Atom("a","Ab",Box(30f,30f,70f,50f),confidence=0.95f)))
+        val result=reconcileRegionReading(AtomLayer(listOf(old,other)),montage,read)
+        assertEquals(setOf("Ab","Keep"),result.atoms.map{it.text}.toSet())
+        assertEquals(Box(10f,10f,30f,20f),result.atoms.first{it.text=="Ab"}.box)
+        assertTrue(result.atoms.first{it.text=="Ab"}.confidence<0.75f)
+        val blank=reconcileRegionReading(AtomLayer(listOf(old,other)),montage,AtomLayer(emptyList()))
+        assertEquals(2,blank.atoms.size)
+    }
 }

@@ -56,6 +56,8 @@ class ExcelRealizer(
     private val clock: () -> Long = System::currentTimeMillis,
     private val rasterReader: DocumentRasterReader? = null,
     private val atomReader: AtomRecognizer? = null,
+    private val montageEncoder: RegionMontageEncoder? = null,
+    private val pdfRasterizer: PdfRasterizer? = null,
 ) : Realizer {
 
     constructor(
@@ -66,14 +68,23 @@ class ExcelRealizer(
         known: CurrentKnowledge,
         rasterReader: DocumentRasterReader? = null,
         atomReader: AtomRecognizer? = null,
-    ) : this(providers, writer, cropper, store, known, RECROP_TIMEOUT_MS, rasterReader = rasterReader, atomReader = atomReader)
+        montageEncoder: RegionMontageEncoder? = null,
+        pdfRasterizer: PdfRasterizer? = null,
+    ) : this(providers, writer, cropper, store, known, RECROP_TIMEOUT_MS, rasterReader = rasterReader,
+        atomReader = atomReader, montageEncoder = montageEncoder, pdfRasterizer = pdfRasterizer)
 
     override val capabilityId = ExcelCapability.ID
 
     override suspend fun perform(input: PointObject, amendment: String?): ActionResult =
         withContext(Dispatchers.IO) {
             runCatching {
-                if (input.state.kind == ObjectKind.COLLECTION) pagesToSheet(input) else pageToSheet(input)
+                if (input.state.kind == ObjectKind.COLLECTION) pagesToSheet(input)
+                else if (input.state.kind == ObjectKind.PDF && pdfRasterizer != null) {
+                    val image = pdfRasterizer.rasterizeSinglePage(input)
+                    if (image == null) pageToSheet(input) else try {
+                        pageToSheet(PointObject(input.id, "image/jpeg", image, ObjectState(ObjectKind.IMAGE)))
+                    } finally { File(image.value).delete() }
+                } else pageToSheet(input)
             }.getOrElse {
                 if (it is CancellationException) throw it
                 ActionResult.Failure(it.message ?: tr("Ошибка разбора в Excel"), recoverable = true)
@@ -320,7 +331,7 @@ class ExcelRealizer(
         }
 
         reportStage(if (input.state.kind == ObjectKind.IMAGE) tr("Читаю страницу") else tr("Готовлю текст"))
-        val layer = atomLayer(input)
+        val layer = atomLayer(input)?.let { refineRegions(input,it) }
         val index = layer?.promptIndex()
         val prompt = if (index != null) PROMPT + ADDRESSED + index + extra else PROMPT + extra
 
@@ -503,6 +514,25 @@ class ExcelRealizer(
     }
 
     private fun modelsWord(n: Int): String = trPlural(n, "модель", "модели", "моделей")
+
+    private suspend fun refineRegions(input:PointObject,layer:AtomLayer):AtomLayer {
+        val encoder=montageEncoder ?: return layer
+        val reader=atomReader ?: return layer
+        if(input.state.kind!=ObjectKind.IMAGE)return layer
+        return try {
+            val raster=rasterReader?.read(input.uri.value) ?: return layer
+            val montage=regionMontage(layer,raster) ?: return layer
+            val ref=store.newScratchFile("png")
+            try {
+                if(!encoder.write(montage.raster,ref.value))return layer
+                val result=withTimeoutOrNull(30_000L) {
+                    reader.read(PointObject("region-montage","image/png",ref,ObjectState(ObjectKind.IMAGE)))
+                } ?: return layer
+                reconcileRegionReading(layer,montage,result)
+            } finally { File(ref.value).delete() }
+        } catch(cancelled:CancellationException) { throw cancelled }
+        catch(_:Exception) { layer }
+    }
 
     private suspend fun atomLayer(input: PointObject): AtomLayer? {
         known.layerOf(input)?.takeIf { it.atoms.isNotEmpty() }?.let { return it }
