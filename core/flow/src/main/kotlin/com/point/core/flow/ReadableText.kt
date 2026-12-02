@@ -104,8 +104,7 @@ data class PdfLayerPages(val pages: List<String>) {
             Regex("(?i)scanned with camscanner[.!]?")
         )
     }
-    val text: String get() = pages.joinToString("
-")
+    val text: String get() = pages.joinToString("\n")
     val starts: List<PageStart> get() {
         var offset = 0
         return pages.mapIndexed { index, page ->
