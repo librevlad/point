@@ -34,6 +34,8 @@ data class SheetPlan(
     val titles: Set<Int> = emptySet(),
     val original: OriginalPage? = null,
     val spatial: SpatialDocument? = null,
+    val printReview: List<PrintReview> = emptyList(),
+    val printChecked: Boolean = false,
 )
 
 fun sheetPlanOf(

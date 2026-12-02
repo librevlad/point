@@ -34,27 +34,31 @@ class OoxmlSpreadsheetWriter(
         val hasCand = blocks.isNotEmpty()
         val original = plan.original
         val spatial = plan.spatial
+        val hasReview=plan.printChecked
         ZipOutputStream(File(ref.value).outputStream().buffered()).use { zip ->
             val sourceTypes = original?.let {
                 """<Default Extension="${it.extension}" ContentType="${it.contentType}"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"""
             }.orEmpty()
             val spatialType = if (spatial != null) """<Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/worksheets/sheet5.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing2.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>""" else ""
-            zip.put("[Content_Types].xml", contentTypes(hasCand).replace("</Types>", sourceTypes + spatialType + "</Types>"))
+            zip.put("[Content_Types].xml", contentTypes(hasCand).replace("</Types>", sourceTypes + spatialType + (if(hasReview) """<Override PartName="/xl/worksheets/sheet6.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""" else "") + "</Types>"))
             zip.put("_rels/.rels", ROOT_RELS)
             val sourceName = attrXml(com.point.core.model.tr("Оригинал для сверки"))
             val sourceSheet = if (original != null) """<sheet name="$sourceName" sheetId="3" r:id="rId4"/>""" else ""
             val spatialName = attrXml(com.point.core.model.tr("Редактируемый макет"))
             val pageName = attrXml(com.point.core.model.tr("Макет страницы (черновик)"))
             val spatialSheet = if (spatial != null) """<sheet name="$spatialName" sheetId="4" r:id="rId5"/><sheet name="$pageName" sheetId="5" r:id="rId6"/>""" else ""
-            val book = workbook(hasCand).replace("</sheets>", spatialSheet + sourceSheet + "</sheets>")
+            val reviewName=attrXml(com.point.core.model.tr("Проверить OCR"))
+            val reviewSheet=if(hasReview) """<sheet name="$reviewName" sheetId="6" r:id="rId7"/>""" else ""
+            val book = workbook(hasCand).replace("</sheets>", spatialSheet + sourceSheet + reviewSheet + "</sheets>")
+                .let { if(hasReview) it.replace("""name="Таблица"""", """name="${attrXml(com.point.core.model.tr("Данные (черновик)"))}"""") else it }
             // Open the physical draft rather than an unstyled data sheet. Keep sheet1 for
             // existing importers and data users, and leave the source on its own tab.
-            val active = if (hasCand) 3 else 2
-            zip.put("xl/workbook.xml", if(spatial!=null) book.replace("<sheets>",
+            val active = if(spatial!=null) { if(hasCand) 3 else 2 } else { if(hasCand) 2 else 1 }
+            zip.put("xl/workbook.xml", if(spatial!=null || (hasReview && original!=null)) book.replace("<sheets>",
                 """<bookViews><workbookView activeTab="$active"/></bookViews><sheets>""") else book)
             val sourceRel = if (original != null) """<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>""" else ""
             val spatialRel = if (spatial != null) """<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/><Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet5.xml"/>""" else ""
-            zip.put("xl/_rels/workbook.xml.rels", workbookRels(hasCand).replace("</Relationships>", sourceRel + spatialRel + "</Relationships>"))
+            zip.put("xl/_rels/workbook.xml.rels", workbookRels(hasCand).replace("</Relationships>", sourceRel + spatialRel + (if(hasReview) """<Relationship Id="rId7" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet6.xml"/>""" else "") + "</Relationships>"))
             zip.put("xl/styles.xml", if (spatial != null) SpatialSheetXml.styles(STYLES) else STYLES)
             zip.put("xl/worksheets/sheet1.xml", sheet(plan, blocks))
             if (hasCand) zip.put("xl/worksheets/sheet2.xml", helperSheet(blocks))
@@ -65,11 +69,26 @@ class OoxmlSpreadsheetWriter(
                 zip.put("xl/drawings/drawing2.xml", PageReplicaDrawing.drawing(spatial))
             }
             if (original != null) zip.putOriginal(original)
+            if (hasReview) zip.put("xl/worksheets/sheet6.xml", printReviewSheet(plan.printReview))
         }
         ref
     }
 
     private fun attrXml(value: String) = xml(value).replace("\"", "&quot;")
+
+    private fun printReviewSheet(entries:List<PrintReview>):String = buildString {
+        append("""<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="46" customWidth="1"/><col min="2" max="2" width="24" customWidth="1"/><col min="3" max="7" width="13" customWidth="1"/></cols><sheetData>""")
+        fun row(r:Int,values:List<String>) {
+            append("""<row r="$r">""")
+            values.forEachIndexed{c,v->append("""<c r="${col(c)}$r" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>""")}
+            append("</row>")
+        }
+        row(1,listOf(com.point.core.model.tr("Неподтверждённые варианты OCR, не текст документа")))
+        row(2,listOf("OCR","Status","Left","Top","Right","Bottom","Confidence"))
+        entries.forEachIndexed{i,e->row(i+3,listOf(e.text,e.reason,e.box.left.toString(),e.box.top.toString(),
+            e.box.right.toString(),e.box.bottom.toString(),e.confidence.toString()))}
+        append("</sheetData></worksheet>")
+    }
 
     private fun ZipOutputStream.putOriginal(source: OriginalPage) {
         val note = xml(trReplicaNotice())

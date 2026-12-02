@@ -4,7 +4,8 @@ import android.graphics.BitmapFactory
 import com.point.core.flow.DocumentRaster
 import com.point.core.flow.DocumentRasterReader
 
-internal object PhoneDocumentRaster : DocumentRasterReader, com.point.core.flow.RegionMontageEncoder {
+internal object PhoneDocumentRaster : DocumentRasterReader, com.point.core.flow.RegionMontageEncoder,
+    com.point.core.flow.PrintRasterReader {
     override fun write(raster:DocumentRaster,path:String):Boolean=runCatching {
         val bitmap=android.graphics.Bitmap.createBitmap(raster.width,raster.height,android.graphics.Bitmap.Config.ARGB_8888)
         try {
@@ -19,7 +20,8 @@ internal object PhoneDocumentRaster : DocumentRasterReader, com.point.core.flow.
             java.io.File(path).outputStream().use{bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,it)}
         } finally {bitmap.recycle()}
     }.getOrDefault(false)
-    override fun read(path: String): DocumentRaster? = runCatching {
+    override fun read(path:String):DocumentRaster?=readPrint(path)?.raster
+    override fun readPrint(path: String): com.point.core.flow.PrintRaster? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path,bounds)
         val rawW=bounds.outWidth; val rawH=bounds.outHeight
@@ -31,15 +33,20 @@ internal object PhoneDocumentRaster : DocumentRasterReader, com.point.core.flow.
             val w=bitmap.width; val h=bitmap.height
             if(w.toLong()*h>6_000_000) return null
             val gray=ByteArray(w*h)
+            val colored=ByteArray(w*h)
             val row=IntArray(w)
             for(y in 0 until h) {
                 bitmap.getPixels(row,0,w,0,y,w,1)
                 for(x in 0 until w) {
                     val p=row[x]
-                    gray[y*w+x]=(((p shr 16 and 255)*77+(p shr 8 and 255)*150+(p and 255)*29) shr 8).toByte()
+                    val r=p shr 16 and 255;val g=p shr 8 and 255;val b=p and 255
+                    val v=(r*77+g*150+b*29) shr 8
+                    gray[y*w+x]=v.toByte()
+                    val c=maxOf(r,g,b)-minOf(r,g,b)
+                    if(c>22 && c>v*0.095 && v<235)colored[y*w+x]=1
                 }
             }
-            DocumentRaster(rawW,rawH,w,h,gray)
+            com.point.core.flow.PrintRaster(DocumentRaster(rawW,rawH,w,h,gray),colored)
         } finally { bitmap.recycle() }
     }.getOrNull()
 }

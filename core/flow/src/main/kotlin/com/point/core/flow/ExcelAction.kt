@@ -103,7 +103,7 @@ class ExcelRealizer(
         reportStage(tr("Собираю файл"))
         val original = if (input.state.kind == ObjectKind.IMAGE) originalPage(input.uri.value) else null
         val spatial = if (input.state.kind == ObjectKind.IMAGE) {
-            read.layer?.let { layer ->
+            read.layer?.takeIf { it.atoms.isNotEmpty() }?.let { layer ->
                 val raster = rasterReader?.read(input.uri.value)
                 val width = raster?.rawWidth ?: original?.width
                 val height = raster?.rawHeight ?: original?.height
@@ -112,7 +112,8 @@ class ExcelRealizer(
                 else null
             }
         } else null
-        val ref = writer.write(plan.copy(original = original, spatial = spatial))
+        val ref = writer.write(plan.copy(original = original, spatial = spatial,
+            printReview = read.printReview, printChecked = read.printChecked))
         val flagged = plan.rows.sumOf { row -> row.count { styleCell(it).flagged } }
         val grid = document.grid?.takeIf { it.rows.isNotEmpty() }
         return ActionResult.Success(
@@ -127,6 +128,11 @@ class ExcelRealizer(
                         put("document.reconstruction", "draft")
                         put("document.original", if (original != null) "attached" else "unavailable")
                         put("document.geometry", if (spatial != null) "spatial-sheet" else "unavailable")
+                        if(read.printChecked) {
+                            put("document.print.checked", "true")
+                            put("document.print.admitted", read.layer?.atoms?.size?.toString() ?: "0")
+                            put("document.print.review", read.printReview.size.toString())
+                        }
                     }
 
                     grid?.let {
@@ -316,6 +322,8 @@ class ExcelRealizer(
             val models: Int,
             val sources: Int,
             val layer: AtomLayer?,
+            val printReview: List<PrintReview> = emptyList(),
+            val printChecked: Boolean = false,
         ) : PageRead
 
         class Refused(val reason: String) : PageRead
@@ -331,7 +339,11 @@ class ExcelRealizer(
         }
 
         reportStage(if (input.state.kind == ObjectKind.IMAGE) tr("Читаю страницу") else tr("Готовлю текст"))
-        val layer = atomLayer(input)?.let { refineRegions(input,it) }
+        val rawLayer = atomLayer(input)
+        // The semantic table pipeline stays available, but its raw text must not silently
+        // re-enter the clean physical draft. Only the print admission layer feeds that view.
+        val printed = rawLayer?.let { readPrinted(input,it) }
+        val layer = rawLayer?.let { if(printed==null) refineRegions(input,it) else it }
         val index = layer?.promptIndex()
         val prompt = if (index != null) PROMPT + ADDRESSED + index + extra else PROMPT + extra
 
@@ -458,7 +470,8 @@ class ExcelRealizer(
         }
 
         return PageRead.Table(plan, document, mode, layouts.size, consensus.sources,
-            layer?.let { groundedReplicaLayer(it, acceptedAnswers) })
+            if(printed!=null) printed.layer else layer?.let { groundedReplicaLayer(it, acceptedAnswers) },
+            printed?.review.orEmpty(), printed!=null)
     }
 
     private class Reads(val answers: List<Result<String>>, val next: Int)
@@ -517,6 +530,42 @@ class ExcelRealizer(
     }
 
     private fun modelsWord(n: Int): String = trPlural(n, "модель", "модели", "моделей")
+
+    private suspend fun readPrinted(input:PointObject,raw:AtomLayer):PrintedReading? {
+        if(input.state.kind!=ObjectKind.IMAGE)return null
+        val reader=atomReader ?: return null
+        val encoder=montageEncoder ?: return null
+        val raster=(rasterReader as? PrintRasterReader)?.readPrint(input.uri.value)
+            ?: rasterReader?.read(input.uri.value)?.let{PrintRaster(it)}
+            ?: return null
+        // Frame coordinates are raw. Do not compare an independently turned proxy with an
+        // uncertain orientation; require review rather than falling back to unverified words.
+        if(raw.transform?.rotationDegrees !in listOf(null,0) || raw.atoms.map{it.page}.distinct().size>1)
+            return verifyPrintedReadings(raw,emptyList())
+        val sources=mutableListOf<AtomLayer>()
+        for(removeRules in listOf(true,false)) {
+            val ref=store.newScratchFile("png")
+            try {
+                val proxy=printProxy(raster,removeRules)
+                if(!encoder.write(proxy,ref.value))continue
+                val second=withTimeoutOrNull(20_000L){
+                    reader.read(PointObject("printed-proxy","image/png",ref,ObjectState(ObjectKind.IMAGE)))
+                } ?: continue
+                if(second.transform?.rotationDegrees !in listOf(null,0))continue
+                val sx=proxy.rawWidth.toFloat()/proxy.width
+                val sy=proxy.rawHeight.toFloat()/proxy.height
+                val page=raw.atoms.firstOrNull()?.page ?: 0
+                val mapped=second.atoms.map{a->
+                    val b=a.box
+                    a.copy(box=Box(b.left*sx,b.top*sy,b.right*sx,b.bottom*sy),page=page)
+                }
+                if(mapped.isNotEmpty())sources+=AtomLayer(mapped)
+            } catch(cancelled:CancellationException) { throw cancelled }
+            catch(_:Exception) { /* A failed corroborating pass does not admit raw text. */ }
+            finally { File(ref.value).delete() }
+        }
+        return verifyPrintedReadings(raw,sources)
+    }
 
     private suspend fun refineRegions(input:PointObject,layer:AtomLayer):AtomLayer {
         val encoder=montageEncoder ?: return layer

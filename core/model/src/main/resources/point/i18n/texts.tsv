@@ -1456,3 +1456,6 @@ Whisper слушает по ключу Groq	Whisper слухає за ключе
 Оригинал для сверки	Оригінал для звіряння	Original for comparison
 Редактируемый макет	Редагований макет	Editable layout
 Макет страницы (черновик)	Макет сторінки (чернетка)	Page layout (draft)
+Проверить OCR	Перевірити OCR	Review OCR
+Данные (черновик)	Дані (чернетка)	Data (draft)
+Неподтверждённые варианты OCR, не текст документа	Непідтверджені варіанти OCR, не текст документа	Unconfirmed OCR candidates, not document text
