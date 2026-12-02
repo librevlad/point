@@ -46,7 +46,6 @@ import com.point.executors.CloudOcrDirectRealizerOnPhone
 import com.point.executors.WordCapabilityOnPhone
 import com.point.executors.WordRealizerOnPhone
 import com.point.executors.WordPlusCapabilityOnPhone
-import com.point.executors.WordPlusRealizerOnPhone
 import com.point.executors.FixErrorsCapabilityOnPhone
 import com.point.executors.FixErrorsStrongerCapabilityOnPhone
 import com.point.executors.FixErrorsRealizerOnPhone
@@ -273,11 +272,23 @@ abstract class CapabilityModule {
 
     @Binds @IntoSet abstract fun fixErrorsR(r: FixErrorsRealizerOnPhone): Realizer
     @Binds @IntoSet abstract fun fixErrorsStrongerR(r: FixErrorsStrongerRealizerOnPhone): Realizer
-    @Binds @IntoSet abstract fun wordPlusR(r: WordPlusRealizerOnPhone): Realizer
     @Binds @IntoSet abstract fun jobReplyR(r: JobReplyRealizerOnPhone): Realizer
     @Binds @IntoSet abstract fun pcR(r: PcRealizer): Realizer
 
     companion object {
+        @Provides @IntoSet
+        fun wordPlusR(
+            llm:com.point.core.flow.LlmClient,
+            providers:List<@JvmSuppressWildcards com.point.core.flow.LlmClient>,
+            known:com.point.core.flow.CurrentKnowledge,
+            docx:com.point.core.flow.DocxWriter,
+            recognizer:com.point.core.flow.TextRecognizer,
+            cropper:com.point.core.flow.EvidenceCropper,
+            store:ObjectStore,
+            privacy:com.point.core.flow.CloudPrivacySettings,
+        ):Realizer=com.point.core.flow.WordPlusRealizer(llm,known,docx,recognizer,
+            com.point.core.flow.VisionOfficeReader(providers,com.point.executors.PhoneDocumentRaster,cropper,store,known,privacy))
+
 
         @Provides
         fun executionPolicy(

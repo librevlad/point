@@ -1444,6 +1444,21 @@ Whisper слушает по ключу Groq	Whisper слухає за ключе
 ⚠ Страница {0} из {1} не прочиталась — проверьте её отдельно	⚠ Сторінка {0} з {1} не прочиталася — перевірте її окремо	⚠ Page {0} of {1} wasn't read. Check it separately
 ⚠ Страница {0} не читалась — {1}	⚠ Сторінка {0} не читалася — {1}	⚠ Page {0} wasn't read: {1}
 ⚠ Страницы {0}–{1} не читались — {2}	⚠ Сторінки {0}–{1} не читалися — {2}	⚠ Pages {0}–{1} weren't read: {2}
+Редактируемая реконструкция — сверьте с оригиналом; подписи и печати подтверждаются только оригиналом.	Редагована реконструкція — звірте з оригіналом; підписи й печатки підтверджуються лише оригіналом.	Editable reconstruction: verify against the original; signatures and seals are evidenced only by the original.
+Оригинал для сверки — не подтверждение подлинности редактируемого текста	Оригінал для звіряння — не підтвердження справжності редагованого тексту	Original for comparison: not authentication of the editable text
+Оригинал для сверки	Оригінал для звіряння	Original for comparison
+Редактируемый макет	Редагований макет	Editable layout
+Макет страницы (черновик)	Макет сторінки (чернетка)	Page layout (draft)
+Проверить OCR	Перевірити OCR	Review OCR
+Данные (черновик)	Дані (чернетка)	Data (draft)
+Неподтверждённые варианты OCR, не текст документа	Непідтверджені варіанти OCR, не текст документа	Unconfirmed OCR candidates, not document text
+Читаю документ по областям	Читаю документ за областями	Reading document by region
+Модель не смогла прочитать документ по областям	Модель не змогла прочитати документ за областями	The model could not read the document by region
+Не удалось восстановить расположение текста	Не вдалося відновити розташування тексту	Could not reconstruct the text layout
+Проверить чтение	Перевірити читання	Review readings
+Неподтверждённые варианты чтения, не текст документа	Непідтверджені варіанти читання, не текст документа	Unconfirmed reading candidates, not document text
+Графика оригинала	Графіка оригіналу	Original graphics
+Графика исходной страницы, только для сверки	Графіка вихідної сторінки, лише для звіряння	Source page graphics, for comparison only
 Снимок уйдёт в допустимые сервисы распознавания и вернётся текстом. Согласие на облако запомнится.	Знімок піде до дозволених сервісів розпізнавання й повернеться текстом. Згода на хмару запам’ятається.	The image goes to permitted recognition services and comes back as text. Cloud consent will be remembered.
 Объект уйдёт через Point или в другие допустимые сервисы, вернётся результатом. Согласие на облако запомнится.	Об’єкт піде через Point або до інших дозволених сервісів, повернеться результатом. Згода на хмару запам’ятається.	The item goes through Point or to other permitted services and comes back as a result. Cloud consent will be remembered.
 Объект уйдёт к {0} или другим допустимым сервисам, вернётся результатом. Согласие на облако запомнится.	Об’єкт піде до {0} або інших дозволених сервісів, повернеться результатом. Згода на хмару запам’ятається.	The item goes to {0} or other permitted services and comes back as a result. Cloud consent will be remembered.

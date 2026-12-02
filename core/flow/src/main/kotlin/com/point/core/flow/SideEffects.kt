@@ -162,6 +162,14 @@ interface DocxWriter {
     suspend fun write(paragraphs: List<String>): ScratchRef
 
     suspend fun writeStyled(blocks: List<DocBlock>): ScratchRef = write(blocks.map { it.text })
+
+    suspend fun writeReplica(blocks: List<ReplicaBlock>, original: OriginalPage?): ScratchRef =
+        write(blocks.flatMap { it.lines }.map { it.text })
+
+    suspend fun writeSpatial(page:SpatialDocument,original:OriginalPage?,review:List<PrintReview>):ScratchRef =
+        writeReplica(page.cells.filter{it.text.isNotBlank()}.sortedBy{it.box.top}.map{
+            ReplicaBlock(listOf(ReplicaLine(it.text,fontHalfPoints=it.fontPt*2,uncertain=it.uncertain)))
+        },original)
 }
 
 interface QrEncoder {
@@ -222,6 +230,9 @@ interface ImageCompositor {
 }
 
 interface PdfRasterizer {
+    /** Render only if the source actually has exactly one page. Never silently drop later pages. */
+    suspend fun rasterizeSinglePage(obj:PointObject):ScratchRef? = null
+
 
     /**
      * Страницы документа картинками — и сколько страниц в нём на самом деле.

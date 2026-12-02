@@ -265,6 +265,9 @@ fun main(args: Array<String>) {
                     cropper = PcEvidenceCrops(),
                     store = excelStore,
                     known = pcKnowledge,
+                    rasterReader = PcDocumentRaster,
+                    pdfRasterizer = PcPdfRasterizer(),
+                    cloudPrivacy = PcCloudPrivacy(pointDir),
                 ),
             ),
             com.point.core.flow.UnderstandRealizer(pcLlm),
@@ -273,7 +276,9 @@ fun main(args: Array<String>) {
             // Своего движка чтения у компьютера нет: снимок читает то же облако, что и
             // «Распознать текст», — иначе «В Word» на фото молчал бы (#1379).
             com.point.core.flow.WordRealizer(pcKnowledge, pcDocx, pcEyes),
-            com.point.core.flow.WordPlusRealizer(pcLlm, pcKnowledge, pcDocx, pcEyes),
+            com.point.core.flow.WordPlusRealizer(pcLlm, pcKnowledge, pcDocx, pcEyes,
+                com.point.core.flow.VisionOfficeReader(listOf(pcLlm),PcDocumentRaster,PcEvidenceCrops(),excelStore,
+                    pcKnowledge,PcCloudPrivacy(pointDir))),
             com.point.core.flow.FixErrorsRealizer(pcLlm, pcKnowledge, excelStore),
             com.point.core.flow.FixErrorsStrongerRealizer(pcLlm),
             com.point.core.flow.ShoppingListRealizer(pcLlm),

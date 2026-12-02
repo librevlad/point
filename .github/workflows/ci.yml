@@ -106,3 +106,37 @@ jobs:
 
       - name: Каталог сервисов не устарел
         run: python3 tools/check_catalog_fresh.py
+
+  document-sample:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Prepare public sample and run OCR
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq tesseract-ocr tesseract-ocr-ukr fonts-dejavu-core
+          python3 -m pip install Pillow
+          python3 tools/document-sample.py
+      - name: Run real Point XLSX action and writer
+        run: POINT_DOCUMENT_SAMPLE="$PWD/build/document-sample" ./gradlew :core:flow:test --tests com.point.core.flow.DocumentSampleExportTest --no-daemon --stacktrace
+      - name: Bundle private offline acceptance runner
+        run: ./gradlew :core:flow:documentReplicaBundle --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: point-replica-engine
+          path: core/flow/build/document-replica/point-replica-engine.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: point-document-sample
+          path: build/document-sample/
+          if-no-files-found: error
