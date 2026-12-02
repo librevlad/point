@@ -46,6 +46,11 @@ internal object SpatialSheetXml {
     fun sheet(page:SpatialDocument):String {
         val x=coordinates(page.cells.flatMap { listOf(it.box.left,it.box.right) },page.width)
         val y=coordinates(page.cells.flatMap { listOf(it.box.top,it.box.bottom) },page.height)
+            .zipWithNext().flatMap { (a,b) ->
+                // Excel caps row height at 409 points. Split large whitespace rather than crop it.
+                val count=kotlin.math.ceil((b-a)*595.0/page.width/400).toInt().coerceAtLeast(1)
+                (0 until count).map { a+(b-a)*it/count }
+            }+page.height
         data class Entry(val r:Int,val c:Int,val endR:Int,val endC:Int,val cell:SpatialCell)
         val entries=mutableListOf<Entry>()
         val recovery=mutableListOf<SpatialCell>()
@@ -78,10 +83,12 @@ internal object SpatialSheetXml {
             add(r,0,"""<c r="A${r+1}" s="${style(cell)}" t="inlineStr"><is><t xml:space="preserve">${escape(cell.text)}</t></is></c>""")
         }
         return buildString {
-            append("""<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>""")
+            append("""<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" showRowColHeaders="0" workbookViewId="0"/></sheetViews><sheetFormatPr defaultRowHeight="15"/><cols>""")
             for(c in 0 until x.size-1) {
                 val px=(x[c+1]-x[c])*scale
-                val cw=(if(px<12) px/12 else (px-5)/7).coerceIn(0.08,255.0)
+                // Stored OOXML width already includes the glyph advance and cell padding.
+                // Subtracting five pixels from EVERY boundary shrinks a complex form.
+                val cw=(px/7.0).coerceIn(0.08,255.0)
                 append("""<col min="${c+1}" max="${c+1}" width="$cw" customWidth="1"/>""")
             }
             append("</cols><sheetData>")

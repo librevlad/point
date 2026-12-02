@@ -7,7 +7,11 @@ import kotlin.math.roundToInt
 data class DocumentRaster(val rawWidth: Int, val rawHeight: Int, val width: Int, val height: Int, val gray: ByteArray)
 fun interface DocumentRasterReader { fun read(path: String): DocumentRaster? }
 data class PageRule(val horizontal: Boolean, val at: Float, val from: Float, val to: Float)
-data class SpatialCell(val box: Box, val text: String, val fontPt: Int, val border: Boolean, val uncertain: Boolean)
+data class SpatialTextLine(val box: Box, val text: String, val fontPt: Int)
+data class SpatialCell(
+    val box: Box, val text: String, val fontPt: Int, val border: Boolean, val uncertain: Boolean,
+    val textLines: List<SpatialTextLine> = emptyList(),
+)
 data class SpatialDocument(val width: Float, val height: Float, val cells: List<SpatialCell>, val detectedCells: Int)
 
 /** Local line detector. A long, dark run is evidence of a rule, never inferred from text. */
@@ -169,10 +173,16 @@ fun spatialDocument(layer: AtomLayer, rawWidth:Int, rawHeight:Int, rawRules:List
         return rows.map { it.sortedBy { word -> word.box.left } }
     }
     fun cell(box:Box,words:List<SpatialWord>,border:Boolean):SpatialCell {
-        val text=lines(words).joinToString("\n") { it.joinToString(" ") { w -> w.text } }
+        val textLines=lines(words).map { row ->
+            val b=row.map { it.box }.reduce(Box::union)
+            val glyph=row.map { it.box.height }.sorted().let { it[it.size/2] }
+            val pt=(glyph*595f/width/0.78f).roundToInt().coerceIn(4,22)
+            SpatialTextLine(b,row.joinToString(" ") { it.text },pt)
+        }
+        val text=textLines.joinToString("\n") { it.text }
         val glyph = words.map { it.box.height }.sorted().let { if (it.isEmpty()) med else it[it.size/2] }
         val pt=(glyph*595f/width/0.78f).roundToInt().coerceIn(6,22)
-        return SpatialCell(box,text,pt,border,words.any { it.uncertain })
+        return SpatialCell(box,text,pt,border,words.any { it.uncertain },textLines)
     }
     val cells=faces.mapIndexed { i,box -> cell(box,byFace[i],true) }.toMutableList()
     for (line in lines(free)) {

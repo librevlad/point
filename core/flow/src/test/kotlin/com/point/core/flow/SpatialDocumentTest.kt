@@ -55,4 +55,18 @@ class SpatialDocumentTest {
         assertTrue(result.cells.single().box.height<25f)
         assertTrue(result.cells.single().fontPt<=12)
     }
+
+    @Test fun `absolute replica retains each native line and is independent of the cell grid`() {
+        val a=Atom("a","Line A",Box(10f,20f,80f,32f))
+        val b=Atom("b","Line B",Box(100f,55f,180f,68f))
+        val page=spatialDocument(AtomLayer(listOf(a,b)),200,300)!!
+        val drawing=PageReplicaDrawing.drawing(page)
+        assertTrue(drawing.contains("absoluteAnchor"))
+        assertTrue(drawing.contains("Line A"))
+        assertTrue(drawing.contains("Line B"))
+        assertTrue(drawing.contains("txBox=\"1\""))
+        assertFalse(drawing.contains("<xdr:pic>"))
+        javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(drawing.byteInputStream())
+        assertTrue(SpatialSheetXml.sheet(page).contains("showRowColHeaders=\"0\""))
+    }
 }

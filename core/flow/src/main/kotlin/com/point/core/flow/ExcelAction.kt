@@ -55,6 +55,7 @@ class ExcelRealizer(
     private val pagesBudgetMs: Long = TABLE_READ_BUDGET_MS,
     private val clock: () -> Long = System::currentTimeMillis,
     private val rasterReader: DocumentRasterReader? = null,
+    private val atomReader: AtomRecognizer? = null,
 ) : Realizer {
 
     constructor(
@@ -64,7 +65,8 @@ class ExcelRealizer(
         store: ObjectStore,
         known: CurrentKnowledge,
         rasterReader: DocumentRasterReader? = null,
-    ) : this(providers, writer, cropper, store, known, RECROP_TIMEOUT_MS, rasterReader = rasterReader)
+        atomReader: AtomRecognizer? = null,
+    ) : this(providers, writer, cropper, store, known, RECROP_TIMEOUT_MS, rasterReader = rasterReader, atomReader = atomReader)
 
     override val capabilityId = ExcelCapability.ID
 
@@ -90,7 +92,7 @@ class ExcelRealizer(
         reportStage(tr("Собираю файл"))
         val original = if (input.state.kind == ObjectKind.IMAGE) originalPage(input.uri.value) else null
         val spatial = if (input.state.kind == ObjectKind.IMAGE) {
-            known.layerOf(input)?.let { layer ->
+            read.layer?.let { layer ->
                 val raster = rasterReader?.read(input.uri.value)
                 val width = raster?.rawWidth ?: original?.width
                 val height = raster?.rawHeight ?: original?.height
@@ -302,6 +304,7 @@ class ExcelRealizer(
             val mode: ReadingMode,
             val models: Int,
             val sources: Int,
+            val layer: AtomLayer?,
         ) : PageRead
 
         class Refused(val reason: String) : PageRead
@@ -441,7 +444,7 @@ class ExcelRealizer(
             return PageRead.Refused(tr("На странице не нашлось ничего, что можно положить в таблицу"))
         }
 
-        return PageRead.Table(plan, document, mode, layouts.size, consensus.sources)
+        return PageRead.Table(plan, document, mode, layouts.size, consensus.sources, layer)
     }
 
     private class Reads(val answers: List<Result<String>>, val next: Int)
@@ -501,7 +504,18 @@ class ExcelRealizer(
 
     private fun modelsWord(n: Int): String = trPlural(n, "модель", "модели", "моделей")
 
-    private suspend fun atomLayer(input: PointObject): AtomLayer? = known.layerOf(input)
+    private suspend fun atomLayer(input: PointObject): AtomLayer? {
+        known.layerOf(input)?.takeIf { it.atoms.isNotEmpty() }?.let { return it }
+        if (input.state.kind != ObjectKind.IMAGE) return null
+        val reader=atomReader ?: return null
+        return try {
+            reader.read(input).takeIf { it.atoms.isNotEmpty() }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private suspend fun reread(
         input: PointObject,
