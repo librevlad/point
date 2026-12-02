@@ -73,7 +73,11 @@ internal fun parseVisionBand(raw:String,band:VisionBand,service:String=""):Visio
             val text=row.opt("text") as? String ?:return null
             if(kind=="print"){
                 if(text.isBlank()||text.length>1000||text.any{it.isISOControl()})return null
-                if(text!="№" && text.none{it.isLetterOrDigit()}) {
+                // Printed dashes are real values in otherwise empty table cells.
+                // Only accept a compact, explicit placeholder, never a run of line noise.
+                val placeholder=text in setOf("-","–","—") && box.width<=band.crop.width*0.045f &&
+                    box.height<=band.crop.height*0.08f
+                if(text!="№" && !placeholder && text.none{it.isLetterOrDigit()}) {
                     lines+=VisionLine(box,"","unread");continue
                 }
             }else if(text.isNotEmpty())return null

@@ -53,4 +53,13 @@ class VisionPageReadingTest {
         val result=mergeVisionBands(listOf(band),mapOf(1 to listOf(reply)),null,1)
         assertEquals(listOf("001"),result.layer.atoms.map{it.text})
     }
+
+    @Test fun printedDashIsKeptButLongRulingNoiseIsNotText(){
+        val compact="""{"complete":true,"lines":[{"kind":"print","box":[20,20,35,40],"text":"-"}]}"""
+        assertEquals("-",parseVisionBand(compact,band)!!.lines.single().text)
+        val long=compact.replace("35,40","900,40")
+        assertEquals("unread",parseVisionBand(long,band)!!.lines.single().kind)
+        val noise=compact.replace("\"-\"","\"-----\"")
+        assertEquals("unread",parseVisionBand(noise,band)!!.lines.single().kind)
+    }
 }
