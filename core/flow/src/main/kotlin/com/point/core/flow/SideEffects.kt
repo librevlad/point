@@ -98,6 +98,8 @@ interface PdfTextExtractor {
      * приходит целиком. Резать слово посреди было бы враньём о том, что на странице.
      */
     suspend fun extractText(obj: PointObject, atMost: Int? = null): String
+
+    suspend fun extractPages(obj: PointObject): PdfLayerPages = PdfLayerPages(listOf(extractText(obj)))
 }
 
 interface SpreadsheetWriter {

@@ -214,11 +214,11 @@ class Inbox(private val dir: File, private val pdf: PdfText = PdfBoxText()) {
         // уже назван пустым и второй причины не получает — как и на телефоне, уже отмеченный
         // объект не переотмечается.
         val readsAsPdf = classified.kind == ObjectKind.PDF && !classified.has(Feature.UNUSABLE)
-        val layer = if (readsAsPdf) pdf.of(file) else null
+        val layer = if (readsAsPdf) pdf.pagesOf(file) else null
         val broken = if (readsAsPdf && layer == null) brokenPdf(pdf, file) else null
         val state = when {
             broken != null -> classified.with(Feature.UNUSABLE)
-            looksScanned(layer) -> classified.with(Feature.IS_IMAGE_PDF)
+            layer?.needsReading == true -> classified.with(Feature.IS_IMAGE_PDF)
             else -> classified
         }
 

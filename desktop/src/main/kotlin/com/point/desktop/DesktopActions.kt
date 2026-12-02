@@ -346,9 +346,10 @@ class PcPdfTextRealizer(
 
     override suspend fun perform(input: PointObject, amendment: String?): ActionResult {
         val source = File(input.uri.value)
-        val text = pdf.of(source)
+        val layer = pdf.pagesOf(source)
             ?: return ActionResult.Failure(tr("Компьютер не смог открыть этот PDF"), recoverable = true)
-        if (com.point.core.flow.pdfLayerUnusable(text)) {
+        val text = layer.text
+        if (layer.needsReading) {
             return ActionResult.Failure(com.point.core.flow.capabilities.NO_READABLE_PDF_LAYER, recoverable = false)
         }
 
@@ -358,7 +359,7 @@ class PcPdfTextRealizer(
             com.point.core.flow.capabilities.TEXT_IS_WITH_DOCUMENT,
             com.point.core.model.Findings(
                 features = setOf(com.point.core.model.Feature.HAS_TEXT),
-                metadata = mapOf(com.point.core.flow.META_OCR_TEXT_REF to out.absolutePath),
+                metadata = mapOf(com.point.core.flow.META_OCR_TEXT_REF to out.absolutePath, com.point.core.flow.META_OCR_TEXT_PAGES to com.point.core.flow.pageStartsWire(layer.starts)),
             ),
         )
     }

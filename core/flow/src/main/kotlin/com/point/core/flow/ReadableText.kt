@@ -96,3 +96,20 @@ fun pdfLayerUnusable(layer: String?): Boolean {
     val text = layer ?: return false
     return text.isBlank() || ReadableText.unreadable(text)
 }
+
+/** Page boundaries are evidence: a readable cover cannot certify the rest of a PDF. */
+data class PdfLayerPages(val pages: List<String>) {
+    val needsReading: Boolean get() = pages.isEmpty() || pages.any { page ->
+        pdfLayerUnusable(page) || page.trim().matches(
+            Regex("(?i)scanned with camscanner[.!]?")
+        )
+    }
+    val text: String get() = pages.joinToString("
+")
+    val starts: List<PageStart> get() {
+        var offset = 0
+        return pages.mapIndexed { index, page ->
+            PageStart(index + 1, offset).also { offset += page.length + 1 }
+        }
+    }
+}

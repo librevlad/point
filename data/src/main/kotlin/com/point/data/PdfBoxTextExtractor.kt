@@ -54,6 +54,21 @@ class PdfBoxTextExtractor @Inject constructor(
             }
         }
 
+    override suspend fun extractPages(obj: PointObject): com.point.core.flow.PdfLayerPages =
+        withContext(Dispatchers.IO) {
+            val file = File(obj.uri.value)
+            val key = Remembered.keyOf(file)
+            ensureInitialized()
+            PDDocument.load(file).use { document ->
+                val stripper = PDFTextStripper()
+                com.point.core.flow.PdfLayerPages((1..document.numberOfPages).map { page ->
+                    stripper.startPage = page
+                    stripper.endPage = page
+                    stripper.getText(document).trim()
+                }).also { remembered = Remembered(key, it.text) }
+            }
+        }
+
     /**
      * Читать по странице, пока знаков не наберётся достаточно.
      *

@@ -172,6 +172,22 @@ class PcPdfTextTest {
         assertTrue(result is ActionResult.Failure)
     }
 
+    @Test
+    fun `обложка не скрывает непрочитанные страницы`() {
+        val mixed = pdfOfPages("mixed.pdf", listOf(READABLE_PAGE, "Scanned with CamScanner", ""))
+        val item = Inbox(temp.newFolder("mixed")).addFile(mixed.absolutePath)
+        assertTrue(item.obj.state.has(Feature.IS_IMAGE_PDF))
+    }
+
+    @Test
+    fun `слой хранит действительные границы страниц`() = runTest {
+        val file = pdfOfPages("pages.pdf", listOf("Invoice", "Total"))
+        val result = PcPdfTextRealizer(PdfBoxText()).perform(pdfObject(file), null) as ActionResult.Done
+        val meta = result.findings!!.metadata
+        assertEquals(listOf(com.point.core.flow.PageStart(1, 0), com.point.core.flow.PageStart(2, 8)),
+            com.point.core.flow.pageStartsOf(meta))
+    }
+
     private companion object {
 
         /** Страница, которая читается: первые страницы счёта из корпуса владельца в порядке. */
