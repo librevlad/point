@@ -87,6 +87,37 @@ class EntityPlausibilityTest {
     }
 
     @Test
+    fun `OCR email requires a plausible public domain without discarding international domains`() {
+        fun email(value: String) = Entity(EntityType.EMAIL, value)
+        listOf("З@р.рец.страв", "a@b.invalid", "a@localhost", "a@-example.com",
+            "a..b@example.com", "a@example.com.", "a @example.com").forEach {
+            assertFalse(it, email(it).isPlausibleOcrEmail())
+        }
+        listOf("info+office@example.com", "name@example.com.ua", "info@пошта.укр").forEach {
+            assertTrue(it, email(it).isPlausibleOcrEmail())
+        }
+        assertTrue(phone("+380671234567").isPlausibleOcrEmail())
+    }
+
+    @Test
+    fun `OCR noise does not create email features or graph objects`() {
+        val input = com.point.core.model.PointObject(
+            "scan", "image/png", com.point.core.model.ValueRef("scan.png"),
+            com.point.core.model.ObjectState(com.point.core.model.ObjectKind.IMAGE),
+        )
+        val falseEmail = Entity(EntityType.EMAIL, "З@р.рец.страв")
+        val rejected = entityDelta(input, listOf(falseEmail), falseEmail.value, com.point.core.model.Provenance.OCR)
+        assertFalse(com.point.core.model.Feature.HAS_EMAIL in rejected.features)
+        assertFalse("entity.email" in rejected.metadata)
+        assertTrue(rejected.objects.isEmpty())
+        val valid = Entity(EntityType.EMAIL, "info@example.com")
+        val accepted = entityDelta(input, listOf(falseEmail, valid), valid.value, com.point.core.model.Provenance.OCR)
+        assertEquals(valid.value, accepted.metadata["entity.email"])
+        assertTrue(com.point.core.model.Feature.HAS_EMAIL in accepted.features)
+        assertEquals(1, accepted.objects.size)
+    }
+
+    @Test
     fun `plausibleEntities keeps the good and drops the noise`() {
         val filtered = plausibleEntities(
             listOf(phone("+380671234567"), phone("4507 1234"), address("г."), address("Львов, площадь Рынок 1")),

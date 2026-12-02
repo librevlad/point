@@ -1,6 +1,8 @@
 package com.point.core.flow
 
 import com.point.core.model.Feature
+import org.apache.commons.validator.routines.DomainValidator
+import org.apache.commons.validator.routines.EmailValidator
 
 data class Entity(
     val type: EntityType,
@@ -93,6 +95,20 @@ fun Entity.isPlausible(region: String = PhoneNumbers.DEFAULT_REGION): Boolean = 
     EntityType.ADDRESS -> value.trim().length >= 5 && Regex("""\p{L}{3,}""").containsMatchIn(value)
 
     else -> true
+}
+
+/** OCR is evidence of text, not evidence that a mail address exists. Keep this gate
+ * offline and limited to automatic readings, not manually supplied private addresses.
+ * Public suffix recognition checks plausibility, not mailbox ownership or DNS reachability.
+ */
+fun Entity.isPlausibleOcrEmail(): Boolean {
+    if (type != EntityType.EMAIL) return true
+    val candidate = value.trim()
+    if (candidate.length > 254 || candidate.any { it.isWhitespace() || it.isISOControl() }) return false
+    val domain = candidate.substringAfterLast('@', "")
+    return domain.isNotEmpty() && !domain.endsWith('.') &&
+        EmailValidator.getInstance().isValid(candidate) &&
+        DomainValidator.getInstance().isValid(domain)
 }
 
 fun EntityType.asFeature(): Feature? = when (this) {
