@@ -44,8 +44,8 @@ class TrialOfferOnKeyScreenTest {
         var signIn = false
         keyScreen(AiTrialOffer(signedIn = false, left = 30, trial = 30)) { signIn = true }
 
-        compose.onNodeWithText("AI-действий без ключа", substring = true).performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("AI-действий без ключа", substring = true).performClick()
+        compose.onNodeWithText(com.point.core.flow.aiTrialTitle(AiTrialOffer(signedIn = false, left = 30, trial = 30))).performScrollTo().assertIsDisplayed()
+        compose.onNodeWithText(com.point.core.flow.aiTrialTitle(AiTrialOffer(signedIn = false, left = 30, trial = 30))).performClick()
 
         assertTrue("нажатие на предложение не повело ко входу", signIn)
     }
