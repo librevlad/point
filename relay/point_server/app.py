@@ -872,7 +872,7 @@ def create_app(
         except Exception:
             # Занятое действие возвращается при любом срыве, не только при названном отказе.
             status, payload = 500, b""
-        if status != 200:
+        if status != 200 or not ai_mod.answered(payload):
             store.ai_refund(conn, user_id=me.user_id, day=day)
             return ai_refusal(502, "ai_failed", t("Сервисы AI сейчас не отвечают. Попробуйте позже."))
         left = max(0, d.settings.ai_trial - store.ai_used(conn, me.user_id))

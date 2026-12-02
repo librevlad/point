@@ -14,6 +14,7 @@ import com.point.core.flow.pagesToDraw
 import com.point.core.model.PointObject
 import com.point.core.model.ScratchRef
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -50,19 +51,22 @@ class PdfRendererRasterizer @Inject constructor(
                     Log.w(TAG, "PDF has ${renderer.pageCount} pages; rasterising ${drawn.size} up to page ${drawn.last()}")
                 }
                 for (number in drawn) {
+                    coroutineContext.ensureActive()
                     val page = renderer.openPage(number - 1)
                     try {
                         val w = (page.width * SCALE).coerceIn(1, MAX_DIM)
                         val h = (page.height * SCALE).coerceIn(1, MAX_DIM)
                         val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                        bmp.eraseColor(Color.WHITE)
-                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-
-                        // Имя — настоящий номер страницы в документе, а не номер в этом заходе.
-                        File(dir, "page-%03d.jpg".format(number)).outputStream().use { out ->
-                            bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                        try {
+                            bmp.eraseColor(Color.WHITE)
+                            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            // Имя — настоящий номер страницы в документе, а не номер в этом заходе.
+                            File(dir, "page-%03d.jpg".format(number)).outputStream().use { out ->
+                                if (!bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)) throw IOException("PDF page encoding failed")
+                            }
+                        } finally {
+                            bmp.recycle()
                         }
-                        bmp.recycle()
                     } finally {
                         page.close()
                     }
@@ -88,14 +92,17 @@ class PdfRendererRasterizer @Inject constructor(
                     val w = (page.width * SCALE).coerceIn(1, MAX_DIM)
                     val h = (page.height * SCALE).coerceIn(1, MAX_DIM)
                     val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-                    bmp.eraseColor(Color.WHITE)
-                    page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-                    val ref = store.newScratchFile("jpg")
-                    File(ref.value).outputStream().use { out ->
-                        bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)
+                    try {
+                        bmp.eraseColor(Color.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        val ref = store.newScratchFile("jpg")
+                        File(ref.value).outputStream().use { out ->
+                            if (!bmp.compress(Bitmap.CompressFormat.JPEG, 85, out)) throw IOException("PDF page encoding failed")
+                        }
+                        ref
+                    } finally {
+                        bmp.recycle()
                     }
-                    bmp.recycle()
-                    ref
                 } finally {
                     page.close()
                 }

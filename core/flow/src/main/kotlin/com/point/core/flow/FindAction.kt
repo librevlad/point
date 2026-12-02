@@ -100,8 +100,8 @@ class FindRealizer : Realizer {
                 tr("Прочитанный текст документа не открылся — искать не в чем"),
                 recoverable = false,
             )
-        val hits = findInText(text, query)
         val starts = pageStartsOf(input.metadata)
+        val hits = findInDocumentText(text, query, starts)
         val pages = pagesOf(hits, starts)
         val cut = textCutShort(input.metadata, text.length)
         val said = if (cut) {

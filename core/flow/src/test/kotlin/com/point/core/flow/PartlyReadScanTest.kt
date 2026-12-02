@@ -389,4 +389,51 @@ class PartlyReadScanTest {
         assertTrue(META_OCR_TEXT_COVERAGE in REFRESHABLE_KNOWLEDGE)
         assertEquals(emptyMap<String, String>(), withoutKnowledge(meta, setOf(META_OCR_TEXT_REF)))
     }
+
+    @Test fun `coverage rejects impossible and overlapping ranges`() {
+        for (wire in listOf("1-2147483647/2147483647", "1-5,3-7/10", "1-11/10", "1-x/10", "2,1/10")) {
+            assertEquals(wire, null, pageCoverageOf(mapOf(META_OCR_TEXT_COVERAGE to wire)))
+        }
+        assertEquals(PageCoverage(emptySet(), 3), pageCoverageOf(mapOf(META_OCR_TEXT_COVERAGE to "/3")))
+    }
+
+    @Test fun `document search cannot match across page boundaries`() {
+        val text = "перша сторінка\n\nдруга сторінка"
+        val starts = listOf(PageStart(1, 0), PageStart(2, text.indexOf("друга")))
+        assertTrue(findInDocumentText(text, "сторінка друга", starts).isEmpty())
+        assertEquals(listOf(text.indexOf("друга")), findInDocumentText(text, "друга сторінка", starts))
+        assertEquals(findInText(text, "сторінка"), findInDocumentText(text, "сторінка", starts))
+    }
+
+    @Test fun `nonempty incomplete page keeps knowledge but is retried`() = runTest {
+        var incomplete = true
+        val reader = LayerReader { _ ->
+            if (incomplete) AtomLayer(emptyList(), readerText = "початок", incomplete = "timeout")
+            else AtomLayer(emptyList(), readerText = "початок і кінець")
+        }
+        val realizer = ReadDocumentRealizer(Document(total = 1), reader, keeper)
+        val first = scan.learned(realizer.perform(scan, null))
+        assertEquals(InvestigationState.INSUFFICIENTLY_INVESTIGATED, stateOf(first))
+        assertEquals(emptySet<Int>(), pageCoverageOf(first.metadata)!!.pages)
+        assertTrue(first.text().contains("початок"))
+        assertTrue(door.accepts(GraphState(first)))
+        incomplete = false
+        val whole = first.learned(realizer.perform(first, null))
+        assertEquals(InvestigationState.FOUND, stateOf(whole))
+        assertEquals("початок і кінець", whole.text())
+        assertEquals(listOf(1, 1), reader.read)
+    }
+
+    @Test fun `cancelled page does not continue with the following page`() = runTest {
+        val reader = Reader { throw kotlinx.coroutines.CancellationException("cancel") }
+        val realizer = ReadDocumentRealizer(Document(total = 3), reader, keeper)
+        var cancelled = false
+        try {
+            realizer.perform(scan, null)
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
+        assertEquals(listOf(1), reader.read)
+    }
 }
