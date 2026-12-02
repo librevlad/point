@@ -96,6 +96,24 @@ fun mergeKnowledge(
 ): Map<String, String> {
     if (fresh.isEmpty()) return known
 
+    // The text, boundaries and coverage form one reading. A late partial result from a
+    // neighbour must not replace a complete local reading or its investigation state.
+    val previousCoverage = pageCoverageOf(known)
+    val nextCoverage = pageCoverageOf(fresh)
+    val previousRef = textRefForTravel(known)
+    val nextRef = textRefForTravel(fresh)
+    if (previousCoverage?.complete == true && previousRef != null && known[META_OCR_TEXT_CUT] == null &&
+        (fresh[META_OCR_TEXT_CUT] != null || nextCoverage?.let { !it.complete || it.total != previousCoverage.total } == true)
+    ) {
+        val rest = withoutKnowledge(fresh, setOf(META_OCR_TEXT_REF, META_READ_TEXT, investigationKey(KnownCapabilities.IMAGE_TEXT)))
+        val merged = mergeKnowledge(known, rest, refreshable, region)
+        // A competing reading remains accessible as an alternative, not as the primary text.
+        if (nextRef == null || nextRef == previousRef) return merged
+        val alternatives = (alternativesOf(merged, META_OCR_TEXT_REF) + nextRef).distinct()
+            .filter { it != previousRef }
+        return merged + (META_OCR_TEXT_REF + META_ALT_SUFFIX to altValue(alternatives))
+    }
+
     val readings = fresh.filterKeys { key ->
         key !in refreshable && !isAnnotationKey(key) && !isStateKey(key) && !repeatsKnown(known, key, fresh)
     }
@@ -175,6 +193,13 @@ fun mergeKnowledge(
 
             isAnnotationKey(key) -> mergeAnnotation(merged, key, value)
         }
+    }
+    // A new local reading has its own boundaries. A truncation marker belonged to the old
+    // payload and must not keep a completed document permanently in "finish reading".
+    if (META_OCR_TEXT_REF in refreshable && nextRef != null && nextCoverage != null &&
+        merged[META_OCR_TEXT_REF] == nextRef && META_OCR_TEXT_CUT !in fresh
+    ) {
+        merged.remove(META_OCR_TEXT_CUT)
     }
     return withPhoneKnowledge(merged)
 }

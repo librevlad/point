@@ -158,7 +158,8 @@ class ReadDocumentRealizer(
                     // говорил «из 100», хотя страниц в документе 110.
                     reportStage(tr("Читаю страницу {0} из {1}", number, total))
                     val reading = runCatching {
-                        pageText(input.copy(mime = "image/png", uri = ScratchRef(page.absolutePath)))
+                        val mime = if (page.extension.equals("jpg", true) || page.extension.equals("jpeg", true)) "image/jpeg" else "image/png"
+                        pageText(input.copy(mime = mime, uri = ScratchRef(page.absolutePath)))
                     }.getOrElse { trouble ->
                         if (trouble is CancellationException) throw trouble
                         broken++

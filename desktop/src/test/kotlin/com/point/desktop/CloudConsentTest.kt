@@ -219,4 +219,16 @@ class CloudConsentTest {
         assertEquals("объект уехал мимо только что выбранного режима", 0, ran.get())
         assertEquals(chainClosedBy(PrivacyLevel.DEVICE_ONLY), st.message.value)
     }
+
+    @Test
+    fun `legacy grant does not authorize the broader model chain`() = runTest(dispatcher) {
+        val file = File(temp.root, "legacy-consent").apply { writeText("MODELS") }
+        val consent = FileConsent(file)
+        assertTrue(!consent.allowed(CloudScope.MODELS))
+        consent.allow(CloudScope.MODELS)
+        assertTrue(consent.allowed(CloudScope.MODELS))
+        assertTrue(FileConsent(file).allowed(CloudScope.MODELS))
+        consent.revoke(CloudScope.MODELS)
+        assertTrue(!FileConsent(file).allowed(CloudScope.MODELS))
+    }
 }

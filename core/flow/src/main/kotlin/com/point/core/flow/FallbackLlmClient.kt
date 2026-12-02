@@ -4,6 +4,9 @@ import com.point.core.model.PointObject
 import com.point.core.model.ResultObject
 
 import com.point.core.model.tr
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 class FallbackLlmClient(
     private val providers: List<@JvmSuppressWildcards LlmClient>,
 
@@ -43,7 +46,7 @@ class FallbackLlmClient(
 
         // Сначала режим, потом всё остальное: сервис, который режим не пускает, не должен
         // даже пробоваться.
-        val level = runCatching { privacy.level() }.getOrDefault(PrivacyLevel.DEFAULT)
+        val level = runCatching { privacy.level() }.getOrDefault(PrivacyLevel.DEVICE_ONLY)
         val allowedAll = allowedBy(level, ordered) { promiseOfService(it.serviceId) }
         if (allowedAll.isEmpty() && ordered.any { it.configured }) error(chainClosedBy(level))
 
@@ -64,6 +67,10 @@ class FallbackLlmClient(
         var considered = 0
         var skippedUnconfigured = 0
         for (provider in allowed) {
+            currentCoroutineContext().ensureActive()
+            val currentLevel = runCatching { privacy.level() }.getOrDefault(PrivacyLevel.DEVICE_ONLY)
+            if (currentLevel == PrivacyLevel.DEVICE_ONLY) error(chainClosedBy(currentLevel))
+            if (!allowedAt(currentLevel, promiseOfService(provider.serviceId))) continue
 
             // Ненастроенный провайдер не пытается и не шумит в диагноз: без него
             // «нет сети» остаётся «нет сети», а не «задайте ключ; resolve host…»
@@ -101,7 +108,7 @@ class FallbackLlmClient(
                     result.copy(metadata = result.metadata + (META_ANSWERED_BY to provider.serviceId))
                 }
             } catch (e: Exception) {
-
+                if (e is CancellationException) throw e
                 // Исход обращения помнит сам сервис: экран ключей показывает
                 // последний настоящий факт, а не догадку (#699).
                 facts.remember(provider.serviceId, aiOutcomeOf(e))

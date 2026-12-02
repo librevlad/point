@@ -436,4 +436,30 @@ class PartlyReadScanTest {
         assertTrue(cancelled)
         assertEquals(listOf(1), reader.read)
     }
+
+    @Test fun `late partial phone reading cannot replace complete desktop knowledge`() = runTest {
+        val full = scan.learned(ReadDocumentRealizer(Document(3), Reader(::page), keeper).perform(scan, null))
+        val partial = scan.learned(ReadDocumentRealizer(Document(3, 1), Reader(::page), keeper).perform(scan, null))
+        val merged = mergeKnowledge(full.metadata, partial.metadata, REFRESHABLE_KNOWLEDGE)
+        assertEquals(full.metadata[META_OCR_TEXT_REF], merged[META_OCR_TEXT_REF])
+        assertEquals(full.metadata[META_OCR_TEXT_PAGES], merged[META_OCR_TEXT_PAGES])
+        assertTrue(pageCoverageOf(merged)!!.complete)
+        assertEquals(InvestigationState.FOUND, investigationStateOf(merged, KnownCapabilities.IMAGE_TEXT))
+        assertTrue(partial.metadata.getValue(META_OCR_TEXT_REF) in alternativesOf(merged, META_OCR_TEXT_REF))
+    }
+
+    @Test fun `completed reading clears obsolete travel truncation marker`() = runTest {
+        val text = { n: Int -> "Сторінка $n. " + "умови договору ".repeat(100) }
+        val full = scan.learned(ReadDocumentRealizer(Document(110), Reader(text), keeper).perform(scan, null))
+        val packed = knowledgePackedForTravel(full.metadata, full.text().take(READ_TEXT_TRAVEL_READ))
+        val file = File.createTempFile("arrived-full-", ".txt").apply { deleteOnExit(); writeText(textArrivedFromTravel(packed)!!) }
+        val landed = knowledgeArrivedFromTravel(packed, file.absolutePath)
+        val here = scan.copy(state = scan.state.with(Feature.HAS_TEXT), metadata = landed.metadata)
+        assertTrue(door.accepts(GraphState(here)))
+        val reader = Reader(text)
+        val whole = here.learned(ReadDocumentRealizer(Document(110), reader, keeper).perform(here, null))
+        assertEquals(full.text(), whole.text())
+        assertFalse(META_OCR_TEXT_CUT in whole.metadata)
+        assertFalse(door.accepts(GraphState(whole)))
+    }
 }
