@@ -19,6 +19,8 @@ dependencies {
 
     // Телефон судит библиотека, а не самодельное «10–13 цифр» (#801). Тоже обычная Java.
     implementation(libs.libphonenumber)
+    // Only standalone routines; no legacy XML/beanutils runtime dependencies.
+    implementation(libs.commons.validator) { isTransitive = false }
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
