@@ -44,4 +44,15 @@ class SpatialDocumentTest {
         val rules=recoverDocumentRules(DocumentRaster(w,h,w,h,gray))
         assertEquals(8,ruledCells(w.toFloat(),h.toFloat(),rules).size)
     }
+
+    @Test fun `oversized OCR rectangle is tightened to visible ink without changing the word`() {
+        val w=600; val h=800
+        val gray=ByteArray(w*h){255.toByte()}
+        for(y in 115..123) for(x in 50..110) if(x%8<4) gray[y*w+x]=0
+        val atoms=AtomLayer(listOf(Atom("a","Example",Box(48f,100f,115f,140f))))
+        val result=reconstructedSpatialDocument(atoms,DocumentRaster(w,h,w,h,gray))!!
+        assertEquals("Example",result.cells.single().text)
+        assertTrue(result.cells.single().box.height<25f)
+        assertTrue(result.cells.single().fontPt<=12)
+    }
 }

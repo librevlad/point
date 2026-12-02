@@ -203,5 +203,64 @@ fun reconstructedSpatialDocument(layer:AtomLayer,raster:DocumentRaster):SpatialD
         val shift=deskew.rawSlope*(b.centerX-raster.rawWidth/2f)
         atom.copy(box=Box(b.left,b.top-shift,b.right,b.bottom-shift))
     },transform=layer.transform,incomplete=layer.incomplete,turn=layer.turn)
-    return spatialDocument(aligned,raster.rawWidth,raster.rawHeight,recoverDocumentRules(deskew.raster))
+    val rules=recoverDocumentRules(deskew.raster)
+    val tightened=tightenTextInk(aligned,deskew.raster,rules)
+    val page=spatialDocument(tightened,raster.rawWidth,raster.rawHeight,rules) ?: return null
+    return page.copy(cells=page.cells.map { cell ->
+        if(cell.text.isBlank())cell else {
+            val lines=cell.text.lines()
+            val longest=lines.maxOf { line -> line.sumOf { ch ->
+                when { ch.isWhitespace()->0.30; ch in "ilI|.,:;!1'"->0.30; ch in "MWЖШЩЮФ"->0.80; else->0.56 }
+            } }.coerceAtLeast(1.0)
+            val widthPt=cell.box.width*595f/page.width
+            val heightPt=cell.box.height*595f/page.width
+            val fit=minOf((widthPt-1.5)/longest,(heightPt-1.0)/(lines.size*1.15)).toInt().coerceAtLeast(6)
+            cell.copy(fontPt=minOf(cell.fontPt,fit,16))
+        }
+    })
+}
+
+/** OCR word rectangles can include entire text lines or nearby ruling pixels. Tighten the
+ * vertical span using observed ink, excluding ruled edges. Text and confidence stay unchanged. */
+private fun tightenTextInk(layer:AtomLayer,raster:DocumentRaster,rules:List<PageRule>):AtomLayer {
+    val w=raster.width;val h=raster.height
+    val sx=raster.rawWidth.toFloat()/w;val sy=raster.rawHeight.toFloat()/h
+    val horizontal=rules.filter{it.horizontal}
+    val vertical=rules.filter{!it.horizontal}
+    val atoms=layer.atoms.map { atom ->
+        val b=atom.box
+        val x0=kotlin.math.floor(b.left/sx).toInt().coerceIn(0,w-1)
+        val x1=kotlin.math.ceil(b.right/sx).toInt().coerceIn(x0+1,w)
+        val y0=kotlin.math.floor(b.top/sy).toInt().coerceIn(0,h-1)
+        val y1=kotlin.math.ceil(b.bottom/sy).toInt().coerceIn(y0+1,h)
+        if(x1-x0<3 || y1-y0<5 || (x1-x0).toLong()*(y1-y0)>100_000)atom else {
+            val histogram=IntArray(256)
+            for(y in y0 until y1)for(x in x0 until x1)histogram[raster.gray[y*w+x].toInt() and 255]++
+            var sum=0;var median=255
+            for(i in histogram.indices){sum+=histogram[i];if(sum>=(x1-x0)*(y1-y0)/2){median=i;break}}
+            val threshold=(median-24).coerceIn(45,180)
+            val xs=BooleanArray(x1-x0){i -> vertical.none { rule ->
+                abs(rule.at-(x0+i)*sx)<=sx*1.5f && rule.from<=b.top && rule.to>=b.bottom }
+            }
+            val counts=IntArray(y1-y0)
+            for(y in y0 until y1) {
+                if(horizontal.any { rule -> abs(rule.at-y*sy)<=sy*1.5f && rule.from<=b.left && rule.to>=b.right })continue
+                for(x in x0 until x1)if(xs[x-x0] && (raster.gray[y*w+x].toInt() and 255)<threshold)counts[y-y0]++
+            }
+            val minimum=maxOf(1,(x1-x0)/18)
+            var start=-1;var last=-1;var mass=0;var bestMass=0;var bestStart=-1;var bestEnd=-1
+            fun finish(){
+                if(start>=0 && last-start+1>=3 && mass>bestMass){bestMass=mass;bestStart=start;bestEnd=last+1}
+                start=-1;last=-1;mass=0
+            }
+            for(i in counts.indices){
+                if(counts[i]>=minimum){if(start<0)start=i;last=i;mass+=counts[i]}
+                else if(start>=0 && i-last>2)finish()
+            }
+            finish()
+            if(bestStart<0 || bestEnd-bestStart>=(y1-y0)*0.93 || bestMass<maxOf(4,(x1-x0)/4))atom
+            else atom.copy(box=Box(b.left,maxOf(b.top,(y0+bestStart)*sy),b.right,minOf(b.bottom,(y0+bestEnd)*sy)))
+        }
+    }
+    return AtomLayer(atoms,transform=layer.transform,incomplete=layer.incomplete,turn=layer.turn)
 }
