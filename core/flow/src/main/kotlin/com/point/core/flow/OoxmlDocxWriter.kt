@@ -37,7 +37,69 @@ class OoxmlDocxWriter(
             ref
         }
 
-    private suspend fun crops(blocks: List<DocBlock>): Map<Int, Crop> =
+    override suspend fun writeReplica(blocks: List<ReplicaBlock>, original: OriginalPage?): ScratchRef =
+        withContext(Dispatchers.IO) {
+            val image = original?.let { Crop(1, EvidenceImage(it.bytes, it.width, it.height, it.extension)) }
+            val ref = store.newScratchFile("docx")
+            ZipOutputStream(File(ref.value).outputStream().buffered()).use { zip ->
+                val images = listOfNotNull(image)
+                zip.put("[Content_Types].xml", contentTypes(images))
+                zip.put("_rels/.rels", ROOT_RELS)
+                if (image != null) {
+                    zip.put("word/_rels/document.xml.rels", documentRels(images))
+                    zip.put("word/${image.part}", image.image.bytes)
+                }
+                zip.put("word/document.xml", replicaDocument(blocks, image))
+            }
+            ref
+        }
+
+    private fun replicaDocument(blocks: List<ReplicaBlock>, source: Crop?): String = buildString {
+        append("""<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"""")
+        if (source != null) append(DRAWING_NAMESPACES)
+        append("><w:body>")
+        append(paragraph(ReplicaLine(trReplicaNotice(), fontHalfPoints = 18, uncertain = true)))
+        for (block in blocks) {
+            if (block.table.isEmpty()) {
+                block.lines.forEach { append(paragraph(it)) }
+                continue
+            }
+            val columns = block.table.maxOf { it.size }
+            if (columns == 0) continue
+            val width = 9000 / columns
+            append("""<w:tbl><w:tblPr><w:tblW w:w="9000" w:type="dxa"/><w:tblBorders>""")
+            for (edge in listOf("top","left","bottom","right","insideH","insideV"))
+                append("""<w:$edge w:val="single" w:sz="4"/>""")
+            append("</w:tblBorders></w:tblPr><w:tblGrid>")
+            repeat(columns) { append("""<w:gridCol w:w="$width"/>""") }
+            append("</w:tblGrid>")
+            block.table.forEachIndexed { r, row ->
+                append("<w:tr>")
+                repeat(columns) { c ->
+                    append("""<w:tc><w:tcPr><w:tcW w:w="$width" w:type="dxa"/></w:tcPr>""")
+                    val line = block.lines.getOrNull(r)
+                    append(paragraph(ReplicaLine(row.getOrElse(c) { "" }, fontHalfPoints = line?.fontHalfPoints ?: 22, uncertain = line?.uncertain ?: true)))
+                    append("</w:tc>")
+                }
+                append("</w:tr>")
+            }
+            append("</w:tbl>")
+        }
+        if (source != null) {
+            append("""<w:p><w:r><w:br w:type="page"/></w:r></w:p>""")
+            append(paragraph(ReplicaLine(com.point.core.model.tr("Оригинал для сверки — не подтверждение подлинности редактируемого текста"), fontHalfPoints = 18)))
+            append(drawing(source, "Original page for comparison", maxHeight = 8_600_000L))
+        }
+        append("""<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440"/></w:sectPr></w:body></w:document>""")
+    }
+
+    private fun paragraph(line: ReplicaLine): String = buildString {
+        append("""<w:p><w:pPr><w:spacing w:before="${line.beforeTwips}" w:after="0"/><w:ind w:left="${line.indentTwips}"/></w:pPr><w:r>""")
+        append(runProps(RunStyle(size = line.fontHalfPoints), line.uncertain, false))
+        append("""<w:t xml:space="preserve">""").append(xml(line.text)).append("</w:t></w:r></w:p>")
+    }
+
+     private suspend fun crops(blocks: List<DocBlock>): Map<Int, Crop> =
         blocks.withIndex()
             .filter { (_, block) -> block.uncertain && block.evidence != null }
             .take(MAX_EVIDENCE_CROPS)
@@ -112,8 +174,9 @@ class OoxmlDocxWriter(
         }
     }
 
-    private fun drawing(crop: Crop, alt: String): String = buildString {
-        val cx = minOf(crop.image.widthPx * EMU_PER_PX, MAX_WIDTH_EMU)
+    private fun drawing(crop: Crop, alt: String, maxHeight: Long = Long.MAX_VALUE): String = buildString {
+        val cx = minOf(crop.image.widthPx * EMU_PER_PX, MAX_WIDTH_EMU,
+            if (maxHeight == Long.MAX_VALUE) Long.MAX_VALUE else maxHeight * crop.image.widthPx / crop.image.heightPx)
         val cy = (cx * crop.image.heightPx / crop.image.widthPx).coerceAtLeast(1L)
         append("<w:p><w:r><w:drawing>")
         append("""<wp:inline distT="0" distB="0" distL="0" distR="0">""")
@@ -174,6 +237,7 @@ class OoxmlDocxWriter(
     }
 
     private fun xml(value: String): String = value
+        .filter { it.code >= 32 || it == '\t' || it == '\n' || it == '\r' }
         .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
 
     private fun attr(value: String): String = xml(value).replace("\"", "&quot;")

@@ -162,6 +162,9 @@ interface DocxWriter {
     suspend fun write(paragraphs: List<String>): ScratchRef
 
     suspend fun writeStyled(blocks: List<DocBlock>): ScratchRef = write(blocks.map { it.text })
+
+    suspend fun writeReplica(blocks: List<ReplicaBlock>, original: OriginalPage?): ScratchRef =
+        write(blocks.flatMap { it.lines }.map { it.text })
 }
 
 interface QrEncoder {

@@ -32,16 +32,40 @@ class OoxmlSpreadsheetWriter(
                 Block("${col(c)}${r + 1}", vals, hrow, hrow + vals.size - 1).also { hrow += vals.size }
             }
         val hasCand = blocks.isNotEmpty()
+        val original = plan.original
         ZipOutputStream(File(ref.value).outputStream().buffered()).use { zip ->
-            zip.put("[Content_Types].xml", contentTypes(hasCand))
+            val sourceTypes = original?.let {
+                """<Default Extension="${it.extension}" ContentType="${it.contentType}"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"""
+            }.orEmpty()
+            zip.put("[Content_Types].xml", contentTypes(hasCand).replace("</Types>", sourceTypes + "</Types>"))
             zip.put("_rels/.rels", ROOT_RELS)
-            zip.put("xl/workbook.xml", workbook(hasCand))
-            zip.put("xl/_rels/workbook.xml.rels", workbookRels(hasCand))
+            val sourceName = attrXml(com.point.core.model.tr("Оригинал для сверки"))
+            val sourceSheet = if (original != null) """<sheet name="$sourceName" sheetId="3" r:id="rId4"/>""" else ""
+            zip.put("xl/workbook.xml", workbook(hasCand).replace("</sheets>", sourceSheet + "</sheets>"))
+            val sourceRel = if (original != null) """<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>""" else ""
+            zip.put("xl/_rels/workbook.xml.rels", workbookRels(hasCand).replace("</Relationships>", sourceRel + "</Relationships>"))
             zip.put("xl/styles.xml", STYLES)
             zip.put("xl/worksheets/sheet1.xml", sheet(plan, blocks))
             if (hasCand) zip.put("xl/worksheets/sheet2.xml", helperSheet(blocks))
+            if (original != null) zip.putOriginal(original)
         }
         ref
+    }
+
+    private fun attrXml(value: String) = xml(value).replace("\"", "&quot;")
+
+    private fun ZipOutputStream.putOriginal(source: OriginalPage) {
+        val note = xml(trReplicaNotice())
+        put("xl/worksheets/sheet3.xml", """<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheetData><row r="1"><c r="A1" t="inlineStr"><is><t>$note</t></is></c></row></sheetData><drawing r:id="rId1"/></worksheet>""")
+        put("xl/worksheets/_rels/sheet3.xml.rels", """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>""")
+        val scale = minOf(1.0, 1000.0 / maxOf(source.width, source.height))
+        val cx = (source.width * scale * 9525).toLong().coerceAtLeast(1)
+        val cy = (source.height * scale * 9525).toLong().coerceAtLeast(1)
+        put("xl/drawings/drawing1.xml", """<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><xdr:oneCellAnchor><xdr:from><xdr:col>0</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from><xdr:ext cx="$cx" cy="$cy"/><xdr:pic><xdr:nvPicPr><xdr:cNvPr id="1" name="Original page"/><xdr:cNvPicPr/></xdr:nvPicPr><xdr:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="$cx" cy="$cy"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:oneCellAnchor></xdr:wsDr>""")
+        put("xl/drawings/_rels/drawing1.xml.rels", """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/original.${source.extension}"/></Relationships>""")
+        putNextEntry(ZipEntry("xl/media/original.${source.extension}"))
+        write(source.bytes)
+        closeEntry()
     }
 
     private fun ZipOutputStream.put(name: String, content: String) {

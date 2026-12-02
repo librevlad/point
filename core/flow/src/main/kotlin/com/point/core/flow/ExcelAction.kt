@@ -70,7 +70,10 @@ class ExcelRealizer(
         withContext(Dispatchers.IO) {
             runCatching {
                 if (input.state.kind == ObjectKind.COLLECTION) pagesToSheet(input) else pageToSheet(input)
-            }.getOrElse { ActionResult.Failure(it.message ?: tr("Ошибка разбора в Excel"), recoverable = true) }
+            }.getOrElse {
+                if (it is CancellationException) throw it
+                ActionResult.Failure(it.message ?: tr("Ошибка разбора в Excel"), recoverable = true)
+            }
         }
 
     private suspend fun pageToSheet(input: PointObject): ActionResult {
@@ -83,7 +86,8 @@ class ExcelRealizer(
         val mode = read.mode
 
         reportStage(tr("Собираю файл"))
-        val ref = writer.write(plan)
+        val original = if (input.state.kind == ObjectKind.IMAGE) originalPage(input.uri.value) else null
+        val ref = writer.write(plan.copy(original = original))
         val flagged = plan.rows.sumOf { row -> row.count { styleCell(it).flagged } }
         val grid = document.grid?.takeIf { it.rows.isNotEmpty() }
         return ActionResult.Success(
@@ -94,6 +98,10 @@ class ExcelRealizer(
                 buildMap {
                     put("op", "excel")
                     put("name", tr("таблица.xlsx"))
+                    if (input.state.kind == ObjectKind.IMAGE) {
+                        put("document.reconstruction", "draft")
+                        put("document.original", if (original != null) "attached" else "unavailable")
+                    }
 
                     grid?.let {
                         put(META_TABLE_GRID, "${it.rows.size}×${it.rows.maxOf { r -> r.size }}")
