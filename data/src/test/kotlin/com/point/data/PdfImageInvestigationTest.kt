@@ -161,6 +161,19 @@ class PdfImageInvestigationTest {
         assertFalse(PdfImageInvestigation().accepts(ObjectState(ObjectKind.TEXT)))
     }
 
+    @Test
+    fun `mixed page layer is not reported as fully read`() = runTest {
+        val reader = object : PdfTextExtractor {
+            override suspend fun extractText(obj: PointObject, atMost: Int?) = layer
+            override suspend fun extractPages(obj: PointObject) =
+                com.point.core.flow.PdfLayerPages(listOf(layer, "Scanned with CamScanner", ""))
+        }
+        val found = realizer(reader).look(pdf)
+        assertTrue(Feature.IS_IMAGE_PDF in found.features)
+        assertFalse(Feature.HAS_TEXT in found.features)
+        assertFalse(META_OCR_TEXT_REF in found.metadata)
+    }
+
     private companion object {
 
         /** Слой украинского бухгалтерского PDF с подменённой раскладкой шрифта (#933). */

@@ -17,6 +17,9 @@ fun interface PdfText {
     /** `null` — прочитать не вышло; пустая строка — текстового слоя нет (скан). */
     fun of(file: File): String?
 
+    fun pagesOf(file: File): com.point.core.flow.PdfLayerPages? =
+        of(file)?.let { com.point.core.flow.PdfLayerPages(listOf(it)) }
+
     /**
      * Почему файл не открылся как PDF — техническим сигналом ридера ([READER_NOT_DECODED]),
      * или `null`: файл открывается, или беда не в нём самом (не прочитались байты, защита,
@@ -48,6 +51,17 @@ class PdfBoxText internal constructor(
     override fun of(file: File): String? = runCatching {
         org.apache.pdfbox.pdmodel.PDDocument.load(file).use { document ->
             org.apache.pdfbox.text.PDFTextStripper().getText(document).trim()
+        }
+    }.getOrNull()
+
+    override fun pagesOf(file: File): com.point.core.flow.PdfLayerPages? = runCatching {
+        org.apache.pdfbox.pdmodel.PDDocument.load(file).use { document ->
+            val stripper = org.apache.pdfbox.text.PDFTextStripper()
+            com.point.core.flow.PdfLayerPages((1..document.numberOfPages).map { page ->
+                stripper.startPage = page
+                stripper.endPage = page
+                stripper.getText(document).trim()
+            })
         }
     }.getOrNull()
 

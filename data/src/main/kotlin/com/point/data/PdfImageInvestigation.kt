@@ -76,8 +76,9 @@ class PdfImageInvestigationRealizer @Inject constructor(
      * поднимали документ заново — те же секунды за уже известное.
      */
     private suspend fun findings(obj: PointObject): Findings = withContext(Dispatchers.IO) {
-        val text = pdfText.extractText(obj)
-        if (com.point.core.flow.pdfLayerUnusable(text)) {
+        val layer = pdfText.extractPages(obj)
+        val text = layer.text
+        if (layer.needsReading) {
             return@withContext Findings(setOf(Feature.IS_IMAGE_PDF))
         }
 
@@ -87,6 +88,6 @@ class PdfImageInvestigationRealizer @Inject constructor(
         // не разбирают.
         val ref = store.newScratchFile("txt")
         File(ref.value).writeText(text)
-        Findings(features = setOf(Feature.HAS_TEXT), metadata = mapOf(META_OCR_TEXT_REF to ref.value))
+        Findings(features = setOf(Feature.HAS_TEXT), metadata = mapOf(META_OCR_TEXT_REF to ref.value, com.point.core.flow.META_OCR_TEXT_PAGES to com.point.core.flow.pageStartsWire(layer.starts)))
     }
 }
