@@ -93,8 +93,9 @@ internal object SpatialSheetXml {
             }
             append("</sheetData>")
             val merges=entries.filter { it.r!=it.endR || it.c!=it.endC }
-            if(merges.isNotEmpty() || recovery.isNotEmpty()) {
-                append("""<mergeCells count="${merges.size+recovery.size}">""")
+            val recoveryMerges=if(x.size>2) recovery.size else 0
+            if(merges.isNotEmpty() || recoveryMerges>0) {
+                append("""<mergeCells count="${merges.size+recoveryMerges}">""")
                 merges.forEach { append("""<mergeCell ref="${col(it.c)}${it.r+1}:${col(it.endC)}${it.endR+1}"/>""") }
                 recovery.indices.forEach { i ->
                     if(x.size>2) append("""<mergeCell ref="A${y.size+i+1}:${col(x.size-2)}${y.size+i+1}"/>""")

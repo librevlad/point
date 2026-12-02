@@ -150,7 +150,7 @@ fun spatialDocument(layer: AtomLayer, rawWidth:Int, rawHeight:Int, rawRules:List
             b.right.coerceIn(0f,width),b.bottom.coerceIn(0f,height)),layer.incomplete != null || atom.confidence < 0.75f)
     }
     // A partial geometry sheet must not silently drop valid text from the positional layer.
-    if (words.size != layer.atoms.count { it.text.isNotBlank() }) return null
+    if (words.isEmpty() || words.size != layer.atoms.count { it.text.isNotBlank() }) return null
     val med = words.map { it.box.height }.sorted().let { it[it.size/2] }.coerceAtLeast(1f)
     val faces = ruledCells(width,height,rules)
     val byFace = Array(faces.size) { mutableListOf<SpatialWord>() }

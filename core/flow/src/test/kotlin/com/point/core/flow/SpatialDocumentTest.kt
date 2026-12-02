@@ -34,4 +34,14 @@ class SpatialDocumentTest {
         assertEquals(0,page.detectedCells)
         assertEquals(setOf("A","B"),page.cells.map{it.text}.toSet())
     }
+
+    @Test fun `faint short columns are recovered between observed horizontal boundaries`() {
+        val w=600; val h=800
+        val gray=ByteArray(w*h){255.toByte()}
+        for(x in 20..580) for(y in listOf(100,120,140)) gray[y*w+x]=0
+        for(y in 100..140) for(x in listOf(20,580)) gray[y*w+x]=0
+        for(y in 101..139) for(x in listOf(80,240,360)) gray[y*w+x]=175.toByte()
+        val rules=recoverDocumentRules(DocumentRaster(w,h,w,h,gray))
+        assertEquals(8,ruledCells(w.toFloat(),h.toFloat(),rules).size)
+    }
 }

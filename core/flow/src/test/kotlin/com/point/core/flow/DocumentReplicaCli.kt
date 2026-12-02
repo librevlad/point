@@ -29,10 +29,9 @@ fun main(args:Array<String>) = runBlocking {
         Atom("w$i",f[11],Box(x,y,x+f[8].toFloat(),y+f[9].toFloat()),(f[10].toFloat()/100).coerceIn(0f,1f))
     }
     val layer=AtomLayer(atoms)
-    val rules=documentRules(DocumentRaster(w,h,w,h,gray))
-    val spatial=spatialDocument(layer,w,h,rules) ?: error("no coherent geometry")
+    val spatial=reconstructedSpatialDocument(layer,DocumentRaster(w,h,w,h,gray)) ?: error("no coherent geometry")
     val rows=layer.lines().map { it.map { word -> word.text } }
     val ref=OoxmlSpreadsheetWriter(FileBackedStore).write(SheetPlan(rows,emptySet(),original=original,spatial=spatial))
     File(ref.value).copyTo(File(args[2]),overwrite=true)
-    println("POINT_REPLICA words=${atoms.size} rules=${rules.size} cells=${spatial.cells.size} ruled=${spatial.detectedCells} uncertain=${atoms.count { it.confidence<0.75f }}")
+    println("POINT_REPLICA words=${atoms.size} cells=${spatial.cells.size} ruled=${spatial.detectedCells} uncertain=${atoms.count { it.confidence<0.75f }}")
 }

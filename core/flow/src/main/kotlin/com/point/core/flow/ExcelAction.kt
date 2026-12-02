@@ -94,8 +94,8 @@ class ExcelRealizer(
                 val raster = rasterReader?.read(input.uri.value)
                 val width = raster?.rawWidth ?: original?.width
                 val height = raster?.rawHeight ?: original?.height
-                if (width != null && height != null)
-                    spatialDocument(layer, width, height, raster?.let(::documentRules).orEmpty())
+                if (raster != null) reconstructedSpatialDocument(layer, raster)
+                else if (width != null && height != null) spatialDocument(layer, width, height)
                 else null
             }
         } else null
