@@ -33,6 +33,7 @@ data class SheetPlan(
     /** Строки-заголовки документа (роль TITLE): писатель кладёт их по ширине таблицы. */
     val titles: Set<Int> = emptySet(),
     val original: OriginalPage? = null,
+    val spatial: SpatialDocument? = null,
 )
 
 fun sheetPlanOf(

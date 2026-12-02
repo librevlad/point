@@ -46,7 +46,7 @@ class ExcelRealizerOnPhone @Inject constructor(
     store: ObjectStore,
     known: CurrentKnowledge,
 ) : Realizer {
-    private val inner = com.point.core.flow.ExcelRealizer(providers, writer, cropper, store, known)
+    private val inner = com.point.core.flow.ExcelRealizer(providers, writer, cropper, store, known, PhoneDocumentRaster)
     override val capabilityId get() = inner.capabilityId
     override val meta get() = inner.meta
     override fun isAvailable(): Boolean = inner.isAvailable()

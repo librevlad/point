@@ -33,20 +33,26 @@ class OoxmlSpreadsheetWriter(
             }
         val hasCand = blocks.isNotEmpty()
         val original = plan.original
+        val spatial = plan.spatial
         ZipOutputStream(File(ref.value).outputStream().buffered()).use { zip ->
             val sourceTypes = original?.let {
                 """<Default Extension="${it.extension}" ContentType="${it.contentType}"/><Override PartName="/xl/worksheets/sheet3.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/drawings/drawing1.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>"""
             }.orEmpty()
-            zip.put("[Content_Types].xml", contentTypes(hasCand).replace("</Types>", sourceTypes + "</Types>"))
+            val spatialType = if (spatial != null) """<Override PartName="/xl/worksheets/sheet4.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>""" else ""
+            zip.put("[Content_Types].xml", contentTypes(hasCand).replace("</Types>", sourceTypes + spatialType + "</Types>"))
             zip.put("_rels/.rels", ROOT_RELS)
             val sourceName = attrXml(com.point.core.model.tr("Оригинал для сверки"))
             val sourceSheet = if (original != null) """<sheet name="$sourceName" sheetId="3" r:id="rId4"/>""" else ""
-            zip.put("xl/workbook.xml", workbook(hasCand).replace("</sheets>", sourceSheet + "</sheets>"))
+            val spatialName = attrXml(com.point.core.model.tr("Редактируемый макет"))
+            val spatialSheet = if (spatial != null) """<sheet name="$spatialName" sheetId="4" r:id="rId5"/>""" else ""
+            zip.put("xl/workbook.xml", workbook(hasCand).replace("</sheets>", spatialSheet + sourceSheet + "</sheets>"))
             val sourceRel = if (original != null) """<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>""" else ""
-            zip.put("xl/_rels/workbook.xml.rels", workbookRels(hasCand).replace("</Relationships>", sourceRel + "</Relationships>"))
-            zip.put("xl/styles.xml", STYLES)
+            val spatialRel = if (spatial != null) """<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/>""" else ""
+            zip.put("xl/_rels/workbook.xml.rels", workbookRels(hasCand).replace("</Relationships>", sourceRel + spatialRel + "</Relationships>"))
+            zip.put("xl/styles.xml", if (spatial != null) SpatialSheetXml.styles(STYLES) else STYLES)
             zip.put("xl/worksheets/sheet1.xml", sheet(plan, blocks))
             if (hasCand) zip.put("xl/worksheets/sheet2.xml", helperSheet(blocks))
+            if (spatial != null) zip.put("xl/worksheets/sheet4.xml", SpatialSheetXml.sheet(spatial))
             if (original != null) zip.putOriginal(original)
         }
         ref

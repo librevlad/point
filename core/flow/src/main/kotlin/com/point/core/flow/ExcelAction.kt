@@ -54,6 +54,7 @@ class ExcelRealizer(
     /** Сколько времени заход читает страницы набора и когда он их читает (#1243). */
     private val pagesBudgetMs: Long = TABLE_READ_BUDGET_MS,
     private val clock: () -> Long = System::currentTimeMillis,
+    private val rasterReader: DocumentRasterReader? = null,
 ) : Realizer {
 
     constructor(
@@ -62,7 +63,8 @@ class ExcelRealizer(
         cropper: EvidenceCropper,
         store: ObjectStore,
         known: CurrentKnowledge,
-    ) : this(providers, writer, cropper, store, known, RECROP_TIMEOUT_MS)
+        rasterReader: DocumentRasterReader? = null,
+    ) : this(providers, writer, cropper, store, known, RECROP_TIMEOUT_MS, rasterReader = rasterReader)
 
     override val capabilityId = ExcelCapability.ID
 
@@ -87,7 +89,17 @@ class ExcelRealizer(
 
         reportStage(tr("Собираю файл"))
         val original = if (input.state.kind == ObjectKind.IMAGE) originalPage(input.uri.value) else null
-        val ref = writer.write(plan.copy(original = original))
+        val spatial = if (input.state.kind == ObjectKind.IMAGE) {
+            known.layerOf(input)?.let { layer ->
+                val raster = rasterReader?.read(input.uri.value)
+                val width = raster?.rawWidth ?: original?.width
+                val height = raster?.rawHeight ?: original?.height
+                if (width != null && height != null)
+                    spatialDocument(layer, width, height, raster?.let(::documentRules).orEmpty())
+                else null
+            }
+        } else null
+        val ref = writer.write(plan.copy(original = original, spatial = spatial))
         val flagged = plan.rows.sumOf { row -> row.count { styleCell(it).flagged } }
         val grid = document.grid?.takeIf { it.rows.isNotEmpty() }
         return ActionResult.Success(
@@ -101,6 +113,7 @@ class ExcelRealizer(
                     if (input.state.kind == ObjectKind.IMAGE) {
                         put("document.reconstruction", "draft")
                         put("document.original", if (original != null) "attached" else "unavailable")
+                        put("document.geometry", if (spatial != null) "spatial-sheet" else "unavailable")
                     }
 
                     grid?.let {

@@ -265,6 +265,7 @@ fun main(args: Array<String>) {
                     cropper = PcEvidenceCrops(),
                     store = excelStore,
                     known = pcKnowledge,
+                    rasterReader = PcDocumentRaster,
                 ),
             ),
             com.point.core.flow.UnderstandRealizer(pcLlm),

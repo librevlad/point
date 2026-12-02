@@ -1,0 +1,37 @@
+package com.point.core.flow
+
+import org.junit.Assert.*
+import org.junit.Test
+
+class SpatialDocumentTest {
+    @Test fun `closed ruled faces keep empty cells and horizontal merge`() {
+        val rules=listOf(PageRule(true,20f,20f,180f),PageRule(true,60f,20f,180f),PageRule(true,100f,20f,180f),
+            PageRule(false,20f,20f,100f),PageRule(false,180f,20f,100f),PageRule(false,100f,60f,100f))
+        val layer=AtomLayer(listOf(Atom("a","Header",Box(35f,30f,75f,44f)),Atom("b","001",Box(30f,70f,50f,84f))))
+        val result=spatialDocument(layer,200,220,rules)!!
+        assertEquals(3,result.detectedCells)
+        assertEquals(1,result.cells.count { it.border && it.text.isEmpty() })
+        assertTrue(result.cells.any { it.text=="Header" && it.box.width==160f })
+        val xml=SpatialSheetXml.sheet(result)
+        assertTrue(xml.contains("mergeCell"))
+        assertTrue(xml.contains(">001<"))
+        assertTrue(xml.contains("showGridLines=\"0\""))
+        javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xml.byteInputStream())
+    }
+    @Test fun `raster rules detected on public synthetic grid`() {
+        val w=300;val h=300
+        val data=ByteArray(w*h){255.toByte()}
+        for(x in 20..280) for(y in listOf(30,100,170)) data[y*w+x]=0
+        for(y in 30..170) for(x in listOf(20,150,280)) data[y*w+x]=0
+        val lines=documentRules(DocumentRaster(w,h,w,h,data))
+        assertTrue(lines.any{it.horizontal})
+        assertTrue(lines.any{!it.horizontal})
+        assertEquals(4,ruledCells(w.toFloat(),h.toFloat(),lines).size)
+    }
+    @Test fun `open rules do not invent table and all words remain`() {
+        val layer=AtomLayer(listOf(Atom("a","A",Box(15f,20f,35f,35f)),Atom("b","B",Box(150f,90f,175f,105f))))
+        val page=spatialDocument(layer,200,220,listOf(PageRule(true,50f,20f,180f)))!!
+        assertEquals(0,page.detectedCells)
+        assertEquals(setOf("A","B"),page.cells.map{it.text}.toSet())
+    }
+}

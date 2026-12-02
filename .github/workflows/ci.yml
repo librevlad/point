@@ -128,6 +128,13 @@ jobs:
           python3 tools/document-sample.py
       - name: Run real Point XLSX action and writer
         run: POINT_DOCUMENT_SAMPLE="$PWD/build/document-sample" ./gradlew :core:flow:test --tests com.point.core.flow.DocumentSampleExportTest --no-daemon --stacktrace
+      - name: Bundle private offline acceptance runner
+        run: ./gradlew :core:flow:documentReplicaBundle --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: point-replica-engine
+          path: core/flow/build/document-replica/point-replica-engine.zip
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
           name: point-document-sample
