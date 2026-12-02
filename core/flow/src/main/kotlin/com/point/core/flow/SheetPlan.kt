@@ -36,6 +36,7 @@ data class SheetPlan(
     val spatial: SpatialDocument? = null,
     val printReview: List<PrintReview> = emptyList(),
     val printChecked: Boolean = false,
+    val visionRead: Boolean = false,
 )
 
 fun sheetPlanOf(

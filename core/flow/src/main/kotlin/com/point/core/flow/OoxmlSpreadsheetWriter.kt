@@ -47,7 +47,7 @@ class OoxmlSpreadsheetWriter(
             val spatialName = attrXml(com.point.core.model.tr("Редактируемый макет"))
             val pageName = attrXml(com.point.core.model.tr("Макет страницы (черновик)"))
             val spatialSheet = if (spatial != null) """<sheet name="$spatialName" sheetId="4" r:id="rId5"/><sheet name="$pageName" sheetId="5" r:id="rId6"/>""" else ""
-            val reviewName=attrXml(com.point.core.model.tr("Проверить OCR"))
+            val reviewName=attrXml(if(plan.visionRead) com.point.core.model.tr("Проверить чтение") else com.point.core.model.tr("Проверить OCR"))
             val reviewSheet=if(hasReview) """<sheet name="$reviewName" sheetId="6" r:id="rId7"/>""" else ""
             val book = workbook(hasCand).replace("</sheets>", spatialSheet + sourceSheet + reviewSheet + "</sheets>")
                 .let { if(hasReview) it.replace("""name="Таблица"""", """name="${attrXml(com.point.core.model.tr("Данные (черновик)"))}"""") else it }
@@ -69,22 +69,23 @@ class OoxmlSpreadsheetWriter(
                 zip.put("xl/drawings/drawing2.xml", PageReplicaDrawing.drawing(spatial))
             }
             if (original != null) zip.putOriginal(original)
-            if (hasReview) zip.put("xl/worksheets/sheet6.xml", printReviewSheet(plan.printReview))
+            if (hasReview) zip.put("xl/worksheets/sheet6.xml", printReviewSheet(plan.printReview,plan.visionRead))
         }
         ref
     }
 
     private fun attrXml(value: String) = xml(value).replace("\"", "&quot;")
 
-    private fun printReviewSheet(entries:List<PrintReview>):String = buildString {
+    private fun printReviewSheet(entries:List<PrintReview>,vision:Boolean):String = buildString {
         append("""<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="46" customWidth="1"/><col min="2" max="2" width="24" customWidth="1"/><col min="3" max="7" width="13" customWidth="1"/></cols><sheetData>""")
         fun row(r:Int,values:List<String>) {
             append("""<row r="$r">""")
             values.forEachIndexed{c,v->append("""<c r="${col(c)}$r" t="inlineStr"><is><t xml:space="preserve">${xml(v)}</t></is></c>""")}
             append("</row>")
         }
-        row(1,listOf(com.point.core.model.tr("Неподтверждённые варианты OCR, не текст документа")))
-        row(2,listOf("OCR","Status","Left","Top","Right","Bottom","Confidence"))
+        row(1,listOf(if(vision) com.point.core.model.tr("Неподтверждённые варианты чтения, не текст документа")
+            else com.point.core.model.tr("Неподтверждённые варианты OCR, не текст документа")))
+        row(2,listOf(if(vision)"Reading" else "OCR","Status","Left","Top","Right","Bottom","Confidence"))
         entries.forEachIndexed{i,e->row(i+3,listOf(e.text,e.reason,e.box.left.toString(),e.box.top.toString(),
             e.box.right.toString(),e.box.bottom.toString(),e.confidence.toString()))}
         append("</sheetData></worksheet>")

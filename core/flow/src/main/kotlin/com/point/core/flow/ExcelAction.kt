@@ -92,6 +92,9 @@ class ExcelRealizer(
         }
 
     private suspend fun pageToSheet(input: PointObject): ActionResult {
+        if(input.state.kind==ObjectKind.IMAGE) {
+            visionFirstSheet(input)?.let { return it }
+        }
         val read = when (val page = readPage(input)) {
             is PageRead.Refused -> return ActionResult.Failure(page.reason, recoverable = true)
             is PageRead.Table -> page
@@ -160,6 +163,36 @@ class ExcelRealizer(
                 },
             ),
         )
+    }
+
+    private suspend fun visionFirstSheet(input:PointObject):ActionResult? {
+        val raster=rasterReader?.read(input.uri.value) ?: return null
+        val reader=VisionPageReader(providers,cropper,store)
+        val raw=known.layerOf(input)?.takeIf { it.transform?.rotationDegrees in listOf(null,0) }
+        reportStage(tr("Читаю документ по областям"))
+        val result=reader.read(input,raster.rawWidth,raster.rawHeight,raw) ?: return null
+        if(result.layer.atoms.isEmpty())return ActionResult.Failure(
+            tr("Модель не смогла прочитать документ по областям"),recoverable=true)
+        val spatial=reconstructedSpatialDocument(result.layer,raster)
+            ?:return ActionResult.Failure(tr("Не удалось восстановить расположение текста"),recoverable=true)
+        reportStage(tr("Собираю файл"))
+        val original=originalPage(input.uri.value)
+        val rows=result.layer.lines().map { line->line.map{it.text} }
+        val ref=writer.write(SheetPlan(rows,emptySet(),original=original,spatial=spatial,
+            printReview=result.review,printChecked=true,visionRead=true))
+        return ActionResult.Success(ResultObject(ObjectKind.OFFICE,XLSX_MIME,ref,buildMap {
+            put("op","excel")
+            put("name",tr("таблица.xlsx"))
+            put("document.reconstruction","draft")
+            put("document.reading","vision-regions")
+            put("document.geometry","spatial-sheet")
+            put("document.original",if(original!=null)"attached" else "unavailable")
+            put("document.vision.regions","${result.read}/${result.total}")
+            put("document.vision.corroborated",result.corroborated.toString())
+            put("document.vision.lines",result.layer.atoms.size.toString())
+            put("document.vision.review",result.review.size.toString())
+            put("document.vision.calls",result.calls.toString())
+        }))
     }
 
     /**
