@@ -1,0 +1,3 @@
+Source: https://github.com/tesseract-ocr/tessdata_fast/blob/main/ukr.traineddata
+Git blob SHA-1: d02cf90b2911a3da66dac6ae380bcefb18dd7663
+Unmodified model, stored as eight consecutive binary parts. Apache-2.0; see LICENSE.
