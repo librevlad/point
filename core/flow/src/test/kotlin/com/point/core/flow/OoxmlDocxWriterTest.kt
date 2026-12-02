@@ -217,4 +217,20 @@ class OoxmlDocxWriterTest {
         assertEquals("лишние куски даже не режутся", MAX_EVIDENCE_CROPS, cropper.asked.size)
         assertEquals(MAX_EVIDENCE_CROPS, Regex("<w:drawing>").findAll(documentOf(ref)).count())
     }
+
+    @Test fun `reconstruction writes native table and original on a separate page`() = runBlocking {
+        val source = OriginalPage(byteArrayOf(1,2,3), "png", 100, 200)
+        val grid = listOf(listOf("A", "B"), listOf("10", "20"))
+        val blocks = listOf(ReplicaBlock(listOf(ReplicaLine("Title", 100, 200, 28)), grid))
+        val ref = writer().writeReplica(blocks, source)
+        val doc = documentOf(ref)
+        assertWellFormed(doc)
+        assertTrue(doc.contains("<w:tbl>"))
+        assertTrue(doc.contains(">10<"))
+        assertTrue(doc.contains("w:type=\"page\""))
+        assertTrue(entriesOf(ref).contains("word/media/evidence-1.png"))
+        ZipFile(File(ref.value)).use { zip ->
+            assertTrue(source.bytes.contentEquals(zip.getInputStream(zip.getEntry("word/media/evidence-1.png")).readBytes()))
+        }
+    }
 }

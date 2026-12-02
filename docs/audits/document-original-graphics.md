@@ -1,0 +1,3 @@
+# Original graphics reference layer
+
+Preserve model-detected graphic rectangles across overlapping bands. Merge partial observations; keep source coordinates. The Excel Original graphics sheet positions source image references at their observed page positions. Word includes a separately labelled comparison appendix. OOXML source rectangles refer to the full immutable image already present in the package, with surrounding context. No generated or cleaned signatures, stamps, seals, or barcode reconstruction; do not paste source authorization marks onto editable text. The layer is for comparison and does not authenticate the edited document. Missing model detections remain visible in the full source page.

@@ -61,3 +61,14 @@ tasks.register<JavaExec>("reconcileTables") {
         listOf("inputs", "out").map { project.findProperty(it) as? String ?: "" }
     }
 }
+
+// Portable JVM acceptance runner. Only compiled code/dependencies, never owner documents.
+tasks.register<Zip>("documentReplicaBundle") {
+    dependsOn(tasks.testClasses)
+    archiveFileName.set("point-replica-engine.zip")
+    destinationDirectory.set(layout.buildDirectory.dir("document-replica"))
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    from(sourceSets["main"].output) { into("classes/main") }
+    from(sourceSets["test"].output) { into("classes/test") }
+    from(configurations.testRuntimeClasspath) { into("lib") }
+}

@@ -9,6 +9,7 @@ import com.point.core.model.ObjectState
 import com.point.core.model.PointObject
 import com.point.core.model.ResultObject
 import com.point.core.model.tr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -45,10 +46,13 @@ class WordRealizer(
                 // Документ собирается из того, что Point уже знает (#1031, #1138): прежде
                 // кадр читался заново, и в документ уезжало прочтение хуже того, которое
                 // лежало в графе, — с искажёнными цифрами.
-                val text = known.textOf(input) ?: when (input.state.kind) {
+                val photo = input.state.kind == ObjectKind.IMAGE
+                var layer = if (photo) known.layerOf(input) else null
+                val text = known.textOf(input) ?: layer?.text?.takeIf { it.isNotBlank() } ?: when (input.state.kind) {
                     ObjectKind.IMAGE -> {
                         reportStage(tr("Распознаю текст на фото"))
-                        recognizer.recognize(input)
+                        layer = (recognizer as? AtomRecognizer)?.read(input)
+                        layer?.text ?: recognizer.recognize(input)
                     }
                     else -> ""
                 }
@@ -60,8 +64,22 @@ class WordRealizer(
                 when {
                     text.isNotBlank() -> {
                         reportStage(tr("Собираю документ"))
+                        val layout = layer?.let(::reconstructPhotoLayout).orEmpty()
+                        // A better known reading must not be replaced by a weaker positional layer.
+                        val sameReading = replicaCoversText(layout, text)
+                        val original = if (photo) originalPage(input.uri.value) else null
+                        val blocks = if (layout.isNotEmpty() && sameReading) layout
+                            else toParagraphs(text).map { ReplicaBlock(listOf(ReplicaLine(it))) }
+                        val ref = if (photo) docx.writeReplica(blocks, original) else docx.write(toParagraphs(text))
                         ActionResult.Success(
-                            ResultObject(ObjectKind.OFFICE, DOCX_MIME, docx.write(toParagraphs(text)), mapOf("op" to "to-word")),
+                            ResultObject(ObjectKind.OFFICE, DOCX_MIME, ref, buildMap {
+                                put("op", "to-word")
+                                if (photo) {
+                                    put("document.reconstruction", "draft")
+                                    put("document.geometry", if (layout.isNotEmpty() && sameReading) "observed" else "text-only")
+                                    put("document.original", if (original != null) "attached" else "unavailable")
+                                }
+                            }),
                         )
                     }
 
@@ -70,7 +88,10 @@ class WordRealizer(
                     else ->
                         ActionResult.Failure(tr("Нет текста (возможно, это скан — сначала распознайте текст)"), recoverable = true)
                 }
-            }.getOrElse { ActionResult.Failure(it.message ?: tr("Не удалось создать документ"), recoverable = true) }
+            }.getOrElse {
+                if (it is CancellationException) throw it
+                ActionResult.Failure(it.message ?: tr("Не удалось создать документ"), recoverable = true)
+            }
         }
 
     private companion object {

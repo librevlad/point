@@ -74,6 +74,23 @@ class PcPdfRasterizer(private val dpi: Float = PAGE_DPI) : PdfRasterizer {
         return RasterizedPages(ScratchRef(dir.absolutePath), total, numbers = drawn)
     }
 
+    override suspend fun rasterizeSinglePage(obj:PointObject):ScratchRef? {
+        val source=File(obj.uri.value).takeIf(File::isFile) ?: return null
+        return org.apache.pdfbox.pdmodel.PDDocument.load(source).use { document ->
+            if(document.numberOfPages!=1)return null
+            val box=document.getPage(0).cropBox
+            val maxSide=maxOf(box.width,box.height)
+            if(!maxSide.isFinite()||maxSide<=0)return null
+            val safeDpi=minOf(dpi,3000f*72f/maxSide)
+            val page=File.createTempFile("point-replica-", ".png")
+            try {
+                val image=org.apache.pdfbox.rendering.PDFRenderer(document).renderImageWithDPI(0,safeDpi)
+                if(javax.imageio.ImageIO.write(image,"png",page))ScratchRef(page.absolutePath)
+                else {page.delete();null}
+            }catch(e:Exception){page.delete();throw e}
+        }
+    }
+
     override suspend fun rasterizeFirstPage(obj: PointObject): ScratchRef? {
         val source = File(obj.uri.value).takeIf(File::isFile) ?: return null
         return runCatching {

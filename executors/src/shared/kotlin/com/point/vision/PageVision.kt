@@ -237,6 +237,7 @@ object PageVision {
             mask, contours, Mat().also { scratch += it },
             Imgproc.RETR_EXTERNAL, Imgproc.CHAIN_APPROX_SIMPLE,
         )
+        scratch.addAll(contours)
         // У пятна бумаги несколько догадок об углах, от плотной к охватывающей: отвергнутая
         // плотная — ещё не повод бросать пятно (кадр 18: четыре точки срезали угол листа с
         // текстом, а охватывающий четырёхугольник лист берёт целиком). Контур краёв — не
@@ -622,6 +623,9 @@ object PageVision {
         Core.add(bf, wterm, bf)
         bf.convertTo(bgrOut, CvType.CV_8U)
 
+        // Whitening and border cleanup must not remove observed ink. Restore only pixels
+        // with strong local contrast or chroma that the enhanced output has washed out.
+        preserveObservedInk(bgr, bgrOut, scratch)
         val outRgba = Mat().also { scratch += it }
         Imgproc.cvtColor(bgrOut, outRgba, Imgproc.COLOR_BGR2RGBA)
         return outRgba
@@ -657,6 +661,31 @@ object PageVision {
                 glare.setTo(Scalar(0.0), mask)
             }
         }
+    }
+
+    internal fun preserveObservedInk(source: Mat, enhanced: Mat, scratch: MutableList<Mat>) {
+        val gray = Mat().also { scratch += it }
+        Imgproc.cvtColor(source, gray, Imgproc.COLOR_BGR2GRAY)
+        val local = Mat().also { scratch += it }
+        Imgproc.blur(gray, local, Size(21.0, 21.0))
+        val contrast = Mat().also { scratch += it }
+        Core.subtract(local, gray, contrast)
+        val ink = Mat().also { scratch += it }
+        Imgproc.threshold(contrast, ink, 14.0, 255.0, Imgproc.THRESH_BINARY)
+        val hsv = Mat().also { scratch += it }
+        Imgproc.cvtColor(source, hsv, Imgproc.COLOR_BGR2HSV)
+        val sat = Mat().also { scratch += it }
+        Core.extractChannel(hsv, sat, 1)
+        val colorInk = Mat().also { scratch += it }
+        Imgproc.threshold(sat, colorInk, 65.0, 255.0, Imgproc.THRESH_BINARY)
+        Core.bitwise_or(ink, colorInk, ink)
+        val outGray = Mat().also { scratch += it }
+        Imgproc.cvtColor(enhanced, outGray, Imgproc.COLOR_BGR2GRAY)
+        val lost = Mat().also { scratch += it }
+        Core.subtract(outGray, gray, lost)
+        Imgproc.threshold(lost, lost, 55.0, 255.0, Imgproc.THRESH_BINARY)
+        Core.bitwise_and(ink, lost, lost)
+        source.copyTo(enhanced, lost)
     }
 
     private fun medianOf(chan: Mat): Double {

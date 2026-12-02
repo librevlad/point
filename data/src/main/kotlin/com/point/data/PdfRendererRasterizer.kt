@@ -78,6 +78,28 @@ class PdfRendererRasterizer @Inject constructor(
      * Ошибка чтения наружу не глотается (#570): по ней человеку называют причину — пустой
      * документ или испорченный файл, — а молчаливый `null` был неотличим от «нечего показать».
      */
+    override suspend fun rasterizeSinglePage(obj:PointObject):ScratchRef? = withContext(Dispatchers.IO) {
+        ParcelFileDescriptor.open(File(obj.uri.value),ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+            val renderer=opened(pfd)
+            try {
+                if(renderer.pageCount!=1)return@withContext null
+                val page=renderer.openPage(0)
+                try {
+                    val scale=minOf(3f,3000f/maxOf(page.width,page.height))
+                    val bmp=Bitmap.createBitmap((page.width*scale).toInt().coerceAtLeast(1),
+                        (page.height*scale).toInt().coerceAtLeast(1),Bitmap.Config.ARGB_8888)
+                    try {
+                        bmp.eraseColor(Color.WHITE)
+                        page.render(bmp,null,null,PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        val ref=store.newScratchFile("jpg")
+                        val ok=File(ref.value).outputStream().use{bmp.compress(Bitmap.CompressFormat.JPEG,96,it)}
+                        if(ok)ref else {File(ref.value).delete();null}
+                    } finally {bmp.recycle()}
+                } finally {page.close()}
+            } finally {renderer.close()}
+        }
+    }
+
     override suspend fun rasterizeFirstPage(obj: PointObject): ScratchRef? = withContext(Dispatchers.IO) {
         ParcelFileDescriptor.open(File(obj.uri.value), ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
             val renderer = opened(pfd)
