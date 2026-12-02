@@ -173,7 +173,7 @@ jobs:
       # вместе с `RelayEnv.APP_SECRET`, пропуск у каждого устройства свой и рождается при входе.
       # Локальная сборка владельца больше ничем не отличается от сборки CI — и выкладывать её можно.
       - name: Сборка MSI
-        run: ./gradlew :desktop:packageMsi --no-daemon --stacktrace
+        run: ./gradlew :desktop:packageMsi --no-daemon --no-configuration-cache --stacktrace
 
       - name: Сохранить MSI артефактом прогона
         uses: actions/upload-artifact@v4

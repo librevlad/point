@@ -389,4 +389,79 @@ class PartlyReadScanTest {
         assertTrue(META_OCR_TEXT_COVERAGE in REFRESHABLE_KNOWLEDGE)
         assertEquals(emptyMap<String, String>(), withoutKnowledge(meta, setOf(META_OCR_TEXT_REF)))
     }
+
+    @Test fun `coverage rejects impossible and overlapping ranges`() {
+        for (wire in listOf("1-2147483647/2147483647", "1-5,3-7/10", "1-11/10", "1-x/10", "2,1/10")) {
+            assertEquals(wire, null, pageCoverageOf(mapOf(META_OCR_TEXT_COVERAGE to wire)))
+        }
+        assertEquals(PageCoverage(emptySet(), 3), pageCoverageOf(mapOf(META_OCR_TEXT_COVERAGE to "/3")))
+    }
+
+    @Test fun `document search cannot match across page boundaries`() {
+        val text = "перша сторінка\n\nдруга сторінка"
+        val starts = listOf(PageStart(1, 0), PageStart(2, text.indexOf("друга")))
+        assertTrue(findInDocumentText(text, "сторінка друга", starts).isEmpty())
+        assertEquals(listOf(text.indexOf("друга")), findInDocumentText(text, "друга сторінка", starts))
+        assertEquals(findInText(text, "сторінка"), findInDocumentText(text, "сторінка", starts))
+    }
+
+    @Test fun `nonempty incomplete page keeps knowledge but is retried`() = runTest {
+        var incomplete = true
+        val partialText = "початок"
+        val completeText = "початок і кінець"
+        val reader = LayerReader { _ ->
+            if (incomplete) AtomLayer(emptyList(), readerText = partialText, incomplete = "timeout")
+            else AtomLayer(emptyList(), readerText = completeText)
+        }
+        val realizer = ReadDocumentRealizer(Document(total = 1), reader, keeper)
+        val first = scan.learned(realizer.perform(scan, null))
+        assertEquals(InvestigationState.INSUFFICIENTLY_INVESTIGATED, stateOf(first))
+        assertEquals(emptySet<Int>(), pageCoverageOf(first.metadata)!!.pages)
+        assertEquals(partialText, first.text())
+        assertTrue(door.accepts(GraphState(first)))
+        incomplete = false
+        val whole = first.learned(realizer.perform(first, null))
+        assertEquals(InvestigationState.FOUND, stateOf(whole))
+        assertEquals(completeText, whole.text())
+        assertEquals(listOf(1, 1), reader.read)
+    }
+
+    @Test fun `cancelled page does not continue with the following page`() = runTest {
+        val reader = Reader { throw kotlinx.coroutines.CancellationException("cancel") }
+        val realizer = ReadDocumentRealizer(Document(total = 3), reader, keeper)
+        var cancelled = false
+        try {
+            realizer.perform(scan, null)
+        } catch (_: kotlinx.coroutines.CancellationException) {
+            cancelled = true
+        }
+        assertTrue(cancelled)
+        assertEquals(listOf(1), reader.read)
+    }
+
+    @Test fun `late partial phone reading cannot replace complete desktop knowledge`() = runTest {
+        val full = scan.learned(ReadDocumentRealizer(Document(3), Reader(::page), keeper).perform(scan, null))
+        val partial = scan.learned(ReadDocumentRealizer(Document(3, 1), Reader(::page), keeper).perform(scan, null))
+        val merged = mergeKnowledge(full.metadata, partial.metadata, REFRESHABLE_KNOWLEDGE)
+        assertEquals(full.metadata[META_OCR_TEXT_REF], merged[META_OCR_TEXT_REF])
+        assertEquals(full.metadata[META_OCR_TEXT_PAGES], merged[META_OCR_TEXT_PAGES])
+        assertTrue(pageCoverageOf(merged)!!.complete)
+        assertEquals(InvestigationState.FOUND, investigationStateOf(merged, KnownCapabilities.IMAGE_TEXT))
+        assertTrue(partial.metadata.getValue(META_OCR_TEXT_REF) in alternativesOf(merged, META_OCR_TEXT_REF))
+    }
+
+    @Test fun `completed reading clears obsolete travel truncation marker`() = runTest {
+        val text = { n: Int -> "Сторінка $n. " + "умови договору ".repeat(100) }
+        val full = scan.learned(ReadDocumentRealizer(Document(110), Reader(text), keeper).perform(scan, null))
+        val packed = knowledgePackedForTravel(full.metadata, full.text().take(READ_TEXT_TRAVEL_READ))
+        val file = File.createTempFile("arrived-full-", ".txt").apply { deleteOnExit(); writeText(textArrivedFromTravel(packed)!!) }
+        val landed = knowledgeArrivedFromTravel(packed, file.absolutePath)
+        val here = scan.copy(state = scan.state.with(Feature.HAS_TEXT), metadata = landed.metadata)
+        assertTrue(door.accepts(GraphState(here)))
+        val reader = Reader(text)
+        val whole = here.learned(ReadDocumentRealizer(Document(110), reader, keeper).perform(here, null))
+        assertEquals(full.text(), whole.text())
+        assertFalse(META_OCR_TEXT_CUT in whole.metadata)
+        assertFalse(door.accepts(GraphState(whole)))
+    }
 }

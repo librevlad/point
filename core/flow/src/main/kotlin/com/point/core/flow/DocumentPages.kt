@@ -148,15 +148,22 @@ fun pageCoverageWire(coverage: PageCoverage): String {
  */
 fun pageCoverageOf(metadata: Map<String, String>): PageCoverage? {
     val wire = metadata[META_OCR_TEXT_COVERAGE]?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-    val total = wire.substringAfterLast('/', "").trim().toIntOrNull()?.takeIf { it > 0 } ?: return null
-    val pages = wire.substringBeforeLast('/', "")
-        .split(',')
-        .flatMap { run ->
-            val from = run.substringBefore('-').trim().toIntOrNull()
-            val to = run.substringAfter('-', run).trim().toIntOrNull()
-            if (from == null || to == null || from < 1 || to < from) emptyList() else (from..minOf(to, total)).toList()
-        }
-        .toSet()
+    // Coverage comes from persisted and transferred metadata; never expand an unbounded range.
+    if (wire.length > 1_000_000 || wire.count { it == '/' } != 1) return null
+    val total = wire.substringAfterLast('/', "").trim().toIntOrNull()
+        ?.takeIf { it in 1..100_000 } ?: return null
+    val listed = wire.substringBeforeLast('/', "").trim()
+    if (listed.isEmpty()) return PageCoverage(emptySet(), total)
+    val pages = mutableSetOf<Int>()
+    var previous = 0
+    for (run in listed.split(',')) {
+        val from = run.substringBefore('-').trim().toIntOrNull() ?: return null
+        val to = run.substringAfter('-', run).trim().toIntOrNull() ?: return null
+        // Canonical wire ranges are strictly increasing, disjoint and within the document.
+        if (from <= previous || to < from || to > total) return null
+        pages.addAll(from..to)
+        previous = to
+    }
     return PageCoverage(pages, total)
 }
 
@@ -190,7 +197,8 @@ fun pagesToDraw(except: Set<Int>, pageCount: Int, atMost: Int = Int.MAX_VALUE): 
  */
 fun readingToFinish(metadata: Map<String, String>, hasText: Boolean): Boolean {
     val coverage = pageCoverageOf(metadata)
-    if (coverage != null) return !coverage.complete && coverage.count > 0
+    if (coverage != null) return (!coverage.complete && (coverage.count > 0 || hasText)) ||
+        (hasText && metadata[META_OCR_TEXT_CUT] != null)
     return hasText &&
         investigationStateOf(metadata, KnownCapabilities.IMAGE_TEXT) == InvestigationState.INSUFFICIENTLY_INVESTIGATED
 }
@@ -223,9 +231,10 @@ internal class ReadSoFar(val texts: Map<Int, String>, val covered: Set<Int>)
  */
 internal fun readSoFar(metadata: Map<String, String>, text: String?): ReadSoFar? {
     val coverage = pageCoverageOf(metadata)
-    if (coverage?.complete == true) return null
     val starts = pageStartsOf(metadata)
     val body = text.orEmpty()
+    if (coverage?.complete == true && body.isNotEmpty() && !textCutShort(metadata, body.length)) return null
+    if (coverage?.complete == true && starts.isEmpty()) return null
     if (coverage == null && !readingToFinish(metadata, hasText = body.isNotBlank())) return null
 
     // Текст без границ страниц по страницам не разложить — склеить с новыми было бы не в чем.

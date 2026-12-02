@@ -10,7 +10,9 @@ import com.point.core.model.ObjectState
 import com.point.core.model.PointObject
 import com.point.core.model.ScratchRef
 import com.point.core.model.tr
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 
@@ -146,25 +148,40 @@ class ReadDocumentRealizer(
                 val covered = before?.covered.orEmpty().toMutableSet()
                 var newlyRead = 0
                 var broken = 0
+                var newlyPartial = 0
                 var brokenSaid: String? = null
                 pages.filter { (number, _) -> number !in covered }.forEach { (number, page) ->
+                    coroutineContext.ensureActive()
 
                     // Номер и счёт — настоящие (карточка «Не отвечать «Ничего не нашлось» по
                     // скану, прочитанному не целиком»): у скана на 110 страниц первый заход
                     // говорил «из 100», хотя страниц в документе 110.
                     reportStage(tr("Читаю страницу {0} из {1}", number, total))
-                    val text = runCatching {
-                        pageText(input.copy(mime = "image/png", uri = ScratchRef(page.absolutePath)))
+                    val reading = runCatching {
+                        val mime = if (page.extension.equals("jpg", true) || page.extension.equals("jpeg", true)) "image/jpeg" else "image/png"
+                        pageText(input.copy(mime = mime, uri = ScratchRef(page.absolutePath)))
                     }.getOrElse { trouble ->
+                        if (trouble is CancellationException) throw trouble
                         broken++
                         brokenSaid = brokenSaid ?: (ownWordsOf(trouble) ?: readerFailure(trouble.message, ObjectKind.PDF))
                         null
                     } ?: return@forEach
+                    coroutineContext.ensureActive()
+                    if (reading.incomplete != null) {
+                        broken++
+                        brokenSaid = brokenSaid ?: READ_NOT_NOW
+                        // Keep useful partial text without claiming the page is fully investigated.
+                        if (!noTextAnswer(reading.text) && number !in texts) {
+                            texts[number] = reading.text.trim()
+                            newlyPartial++
+                        }
+                        return@forEach
+                    }
 
                     // Читатель дошёл до ответа — страница просмотрена, с текстом она или пустая.
                     covered += number
                     newlyRead++
-                    if (!noTextAnswer(text)) texts[number] = text.trim()
+                    if (!noTextAnswer(reading.text)) texts[number] = reading.text.trim()
                 }
 
                 val coverage = PageCoverage(covered, total)
@@ -175,7 +192,7 @@ class ReadDocumentRealizer(
                     broken = broken,
                     brokenSaid = brokenSaid,
                     covered = coverage.count,
-                    newlyRead = newlyRead,
+                    newlyRead = newlyRead + newlyPartial,
                     stoppedAt = stoppedAt,
                 )
                 val state = outcome.state
@@ -187,7 +204,11 @@ class ReadDocumentRealizer(
                 if (texts.isEmpty()) return@withContext ActionResult.Done(outcome.said, Findings(metadata = knowledge))
 
                 val (read, starts) = joinedPages(texts)
-                val ref = runCatching { keeper.keep(input, read) }.getOrNull()
+                coroutineContext.ensureActive()
+                val ref = runCatching { keeper.keep(input, read) }.getOrElse {
+                    if (it is CancellationException) throw it
+                    null
+                }
                     ?: return@withContext ActionResult.Failure(TEXT_NOT_KEPT, recoverable = true)
                 ActionResult.Done(
                     outcome.said,
@@ -200,6 +221,7 @@ class ReadDocumentRealizer(
                     ),
                 )
             }.getOrElse {
+                if (it is CancellationException) throw it
                 ActionResult.Failure(ownWordsOf(it) ?: readerFailure(it.message, ObjectKind.PDF), recoverable = true)
             }
         }
@@ -219,14 +241,16 @@ class ReadDocumentRealizer(
      * Слова — про этот заход, а не про файл человека: страницу нарисовали мы сами, и «не
      * разобралась» у её картинки — не приговор документу, который только что открылся (#1258).
      */
-    private suspend fun pageText(page: PointObject): String {
-        val layered = recognizer as? AtomRecognizer ?: return recognizer.recognize(page)
+    private data class PageReading(val text: String, val incomplete: String? = null)
+
+    private suspend fun pageText(page: PointObject): PageReading {
+        val layered = recognizer as? AtomRecognizer ?: return PageReading(recognizer.recognize(page))
         val layer = layered.read(page)
         val trouble = layer.incomplete
         if (trouble != null && layer.atoms.isEmpty() && layer.text.isBlank()) {
             ownWords(readerFailure(trouble, ObjectKind.PDF).takeUnless { readerFailureIsFatal(trouble) } ?: READ_NOT_NOW)
         }
-        return layer.text
+        return PageReading(layer.text, trouble)
     }
 
     /**

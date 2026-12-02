@@ -62,10 +62,11 @@ class CloudDestinationTest {
     }
 
     @Test
-    fun `AI-ветка называет выбранный сервис по имени`() {
+    fun `AI-ветка называет выбранный сервис и разрешённый fallback`() {
         val text = cloudDestination(CapabilityId("ai"), aiService = "OpenRouter")
         assertTrue("адресат не назван: $text", text.contains("OpenRouter"))
-        assertTrue("имя есть, а класс адресатов остался: $text", !text.contains("AI-провайдера"))
+        assertTrue(text, text.contains("другим допустимым сервисам"))
+        assertTrue(text, text.contains("запомнится"))
     }
 
     @Test
@@ -80,6 +81,16 @@ class CloudDestinationTest {
             val text = cloudDestination(CapabilityId(id), aiService = "OpenRouter")
             assertTrue("«$id» назвал чужого адресата: $text", !text.contains("OpenRouter"))
         }
+    }
+
+    @Test
+    fun `all model consent messages disclose a remembered cloud grant`() {
+        for (id in listOf("ocr", "ocr-cloud", "ai", "translate")) {
+            val text = cloudDestination(CapabilityId(id))
+            assertTrue(text, text.contains("допустим"))
+            assertTrue(text, text.contains("запомнится"))
+        }
+        assertTrue(!cloudDestination(CapabilityId("drop-link")).contains("запомнится"))
     }
 
     @Test

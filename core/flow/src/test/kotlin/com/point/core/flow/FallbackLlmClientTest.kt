@@ -303,6 +303,50 @@ class FallbackLlmClientTest {
             return ResultObject(ObjectKind.TEXT, "text/markdown", ScratchRef("/out/$tag"))
         }
     }
+    @Test
+    fun `cancellation never sends the object to a fallback provider`() = runTest {
+        var second = false
+        val cancelled = object : LlmClient {
+            override suspend fun run(obj: PointObject, prompt: String): ResultObject {
+                throw kotlinx.coroutines.CancellationException("cancelled")
+            }
+        }
+        val next = object : LlmClient {
+            override suspend fun run(obj: PointObject, prompt: String): ResultObject {
+                second = true
+                return ResultObject(ObjectKind.TEXT, "text/plain", ScratchRef("/out/next"))
+            }
+        }
+        val result = runCatching { chain(listOf(cancelled, next)).run(obj, "hi") }
+        assertTrue(result.exceptionOrNull() is kotlinx.coroutines.CancellationException)
+        assertFalse(second)
+    }
+
+    @Test
+    fun `closing privacy during a failed provider stops subsequent requests`() = runTest {
+        var level = PrivacyLevel.FREE_FIRST
+        var second = false
+        val settings = object : CloudPrivacySettings {
+            override fun level() = level
+            override suspend fun setLevel(level: PrivacyLevel) = Unit
+        }
+        val first = object : LlmClient {
+            override suspend fun run(obj: PointObject, prompt: String): ResultObject {
+                level = PrivacyLevel.DEVICE_ONLY
+                error("upstream unavailable")
+            }
+        }
+        val next = object : LlmClient {
+            override suspend fun run(obj: PointObject, prompt: String): ResultObject {
+                second = true
+                return ResultObject(ObjectKind.TEXT, "text/plain", ScratchRef("/out/next"))
+            }
+        }
+        val client = FallbackLlmClient(listOf(first, next), facts, NetworkAvailability { true }, privacy = settings)
+        val result = runCatching { client.run(obj, "hi") }
+        assertEquals(chainClosedBy(PrivacyLevel.DEVICE_ONLY), result.exceptionOrNull()?.message)
+        assertFalse(second)
+    }
 }
 
 /** Память об исходах для тестов цепочки — настоящая, но без диска. */

@@ -194,3 +194,28 @@ def test_срок_назван_остатком_а_не_сутками_вооб�
 
     assert "работает ещё 23 часа" in text, "остаток не назван: " + text[-200:]
     assert "живёт сутки" not in text, "прежнее «сутки вообще» вернулось"
+
+def test_media_from_header_and_range(point):
+    body = b"\x00\x00\x00\x20ftypM4A " + b"x" * 512
+    for mime in ("application/octet-stream", "video/mp4"):
+        did = _drop(point, "voice.m4a", mime, body)
+        url = "/d/" + did
+        assert "<audio" in point.client.get(url).text
+        raw = point.client.get(url + "?raw=1", headers={"Range": "bytes=4-11"})
+        assert raw.status_code == 206
+        assert raw.content == body[4:12]
+        assert raw.headers["content-range"] == f"bytes 4-11/{len(body)}"
+        assert raw.headers["content-type"] == "audio/mp4"
+        assert point.client.get(url+"?raw=1", headers={"Range": "bytes=-5"}).content == body[-5:]
+        assert point.client.get(url+"?raw=1", headers={"Range": "bytes=99999-"}).status_code == 416
+        assert point.client.get(url+"?raw=1", headers={"Range": "bytes=0-"}).content == body
+    for name, mime, header in [
+        ("video.mp4", "application/octet-stream", b"\x00\x00\x00\x20ftypisom"),
+        ("video.webm", "application/octet-stream", b"\x1a\x45\xdf\xa3"),
+        ("video.mov", "video/quicktime", b"\x00\x00\x00\x20ftypqt  "),
+    ]:
+        did = _drop(point, name, mime, header + b"x"*512)
+        page = point.client.get("/d/"+did).text
+        assert "<video" in page and "playsinline" in page
+    did = _drop(point, "unsupported.amr", "audio/amr", b"#!AMR\n" + b"x"*512)
+    assert "<audio" not in point.client.get("/d/"+did).text

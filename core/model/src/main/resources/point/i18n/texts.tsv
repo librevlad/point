@@ -46,7 +46,6 @@ Point не смог отправить запрос серверу — сбой 
 Point не хранит дольше суток: присланное с телефона и сделанное здесь убирается само. Кнопка убирает это прямо сейчас — вместе со списком «Недавнего». Файл, который вы перетащили мышью, не трогается никогда.	Point не зберігає довше доби: надіслане з телефона й зроблене тут прибирається саме. Кнопка прибирає це просто зараз — разом зі списком «Нещодавнього». Файл, який ви перетягнули мишею, не чіпається ніколи.	Point keeps nothing longer than a day: what came from the phone and what was made here clears itself. The button clears it right now, along with the Recent list. A file you dragged in with the mouse is never touched.
 Point обращается к сервисам по очереди — отвечает первый доступный. Свой ключ не обязателен: он снимает общий лимит и пускает Point работать на вашей квоте.	Point звертається до сервісів по черзі — відповідає перший доступний. Свій ключ не обов’язковий: він знімає спільний ліміт і дає Point працювати на вашій квоті.	Point asks the services in turn, and the first one available answers. Your own key is optional: it lifts the shared limit and lets Point work on your quota.
 Point падал в прошлый раз	Point упав минулого разу	Point crashed last time
-Point передаст объект через свой сервер сервису AI, который не учится на присланном. Вход — через Google.	Point передасть об’єкт через свій сервер сервісу AI, який не навчається на надісланому. Вхід — через Google.	Point passes the object through its server to an AI service that does not train on what you send. Sign-in is with Google.
 Point покажет, что в нём, и подскажет, что с ним сделать	Point покаже, що в ньому, і підкаже, що з ним зробити	Point shows what's inside and suggests what to do with it
 Point расшифрует запись словами	Point розшифрує запис словами	Point transcribes the recording into words
 Point сотрёт его с устройства. {0} снова замолчит, пока не впишете новый.	Point зітре його з пристрою. {0} знову замовкне, доки не впишете новий.	Point erases it from the device. {0} goes quiet again until you enter a new one.
@@ -186,7 +185,6 @@ Whisper слушает по ключу Groq	Whisper слухає за ключе
 Войдите, чтобы подключить телефон, планшет или другой компьютер	Увійдіть, щоб під’єднати телефон, планшет або інший комп’ютер	Sign in to connect a phone, tablet or another computer
 Войти	Увійти	Sign in
 Войти через Google	Увійти через Google	Sign in with Google
-Войти — и {0} AI-действий без ключа	Увійти — і {0} AI-дій без ключа	Sign in for {0} AI actions without a key
 Восстановить	Відновити	Restore
 Вставить из буфера	Вставити з буфера	Paste from clipboard
 Вставить ключ из буфера	Вставити ключ із буфера	Paste key from clipboard
@@ -559,10 +557,6 @@ Whisper слушает по ключу Groq	Whisper слухає за ключе
 Объект на фото не найден	Об’єкт на фото не знайдено	No subject found in the photo
 Объект недоступен	Об’єкт недоступний	The item isn't available
 Объект уйдёт на сервер AI-провайдера и вернётся результатом.	Об’єкт піде на сервер AI-провайдера й повернеться результатом.	The item goes to the AI provider's server and comes back as a result.
-Объект уйдёт на сервер {0} и вернётся результатом.	Об’єкт піде на сервер {0} і повернеться результатом.	The item goes to the {0} server and comes back as a result.
-Объект уйдёт на чужой сервер и вернётся результатом.	Об’єкт піде на сторонній сервер і повернеться результатом.	The item goes to another company's server and comes back as a result.
-Объект уйдёт через сервер Point к сервису AI, который не учится на присланном, и вернётся результатом.	Об’єкт піде через сервер Point до сервісу AI, який не навчається на надісланому, і повернеться результатом.	The object goes through the Point server to an AI service that does not train on what you send, and comes back as a result.
-Объект уходит только после вашего тапа, и перед отправкой Point говорит, куда именно. Здесь вы выбираете, кому его вообще можно предлагать.	Об’єкт іде лише після вашого дотику, і перед надсиланням Point каже, куди саме. Тут ви обираєте, кому його взагалі можна пропонувати.	Nothing goes out until you tap, and Point says where it goes before sending. Here you choose who it may be offered to at all.
 Объектов: {0} · {1}	Об’єктів: {0} · {1}	Items: {0} · {1}
 Обычно дело в имени модели. Откройте «Модель и адрес» и оставьте поля пустыми — имя подставится само.	Зазвичай річ у назві моделі. Відкрийте «Модель і адреса» й залиште поля порожніми — назва підставиться сама.	Usually it's the model name. Open “Model and address” and leave the fields empty; the name will fill itself in.
 Ожидался {0} — вышел {1}	Очікувався {0} — вийшов {1}	Expected {0}, got {1}
@@ -925,7 +919,6 @@ Whisper слушает по ключу Groq	Whisper слухає за ключе
 Снимок 	Знімок 	The picture is 
 Снимок визитки лежит в самом Point. Откроется как обычный объект — без ключа, без сети и без разрешений.	Знімок візитки лежить у самому Point. Відкриється як звичайний об’єкт — без ключа, без мережі й без дозволів.	A picture of a business card is inside Point. It opens like any item, with no key, no network and no permissions.
 Снимок слишком большой, чтобы его прочитать	Знімок завеликий, щоб його прочитати	The picture is too big to read
-Снимок уйдёт на сервер распознавания и вернётся текстом.	Знімок піде на сервер розпізнавання й повернеться текстом.	The picture goes to a recognition server and comes back as text.
 Снимок экрана	Знімок екрана	Screenshot
 Снято	Знято	Taken
 Снять ещё страницу	Зняти ще сторінку	Shoot another page
@@ -1466,3 +1459,14 @@ Whisper слушает по ключу Groq	Whisper слухає за ключе
 Неподтверждённые варианты чтения, не текст документа	Непідтверджені варіанти читання, не текст документа	Unconfirmed reading candidates, not document text
 Графика оригинала	Графіка оригіналу	Original graphics
 Графика исходной страницы, только для сверки	Графіка вихідної сторінки, лише для звіряння	Source page graphics, for comparison only
+Снимок уйдёт в допустимые сервисы распознавания и вернётся текстом. Согласие на облако запомнится.	Знімок піде до дозволених сервісів розпізнавання й повернеться текстом. Згода на хмару запам’ятається.	The image goes to permitted recognition services and comes back as text. Cloud consent will be remembered.
+Объект уйдёт через Point или в другие допустимые сервисы, вернётся результатом. Согласие на облако запомнится.	Об’єкт піде через Point або до інших дозволених сервісів, повернеться результатом. Згода на хмару запам’ятається.	The item goes through Point or to other permitted services and comes back as a result. Cloud consent will be remembered.
+Объект уйдёт к {0} или другим допустимым сервисам, вернётся результатом. Согласие на облако запомнится.	Об’єкт піде до {0} або інших дозволених сервісів, повернеться результатом. Згода на хмару запам’ятається.	The item goes to {0} or other permitted services and comes back as a result. Cloud consent will be remembered.
+Объект уйдёт на чужой сервер или другие допустимые серверы, вернётся результатом. Согласие на облако запомнится.	Об’єкт піде на сторонній сервер або інші дозволені сервери, повернеться результатом. Згода на хмару запам’ятається.	The item goes to an external server or other permitted servers and comes back as a result. Cloud consent will be remembered.
+После вашего тапа и согласия Point отправляет данные только туда, куда разрешает выбранный режим. При отказе одного сервиса может обратиться к другому допустимому.	Після вашого натискання і згоди Point надсилає дані лише туди, куди дозволяє вибраний режим. Якщо один сервіс відмовить, може звернутися до іншого дозволеного.	After you tap and consent, Point sends data only where the selected mode permits. If one service fails, it may try another permitted service.
+Проба передаёт объект через Point к AI-сервисам, не использующим присланное для обучения; возможен переход между ними. Вход — через Google.	Проба передає об’єкт через Point до AI-сервісів, які не використовують надіслане для навчання; можливий перехід між ними. Вхід — через Google.	The trial sends the item through Point to AI services that do not train on submissions; it may switch between them. Sign-in is with Google.
+Войти и проверить доступность пробы AI	Увійти й перевірити доступність проби AI	Sign in to check AI trial availability
+Не удалось прочитать страницу {0} — PDF не создан	Не вдалося прочитати сторінку {0} — PDF не створено	Could not read page {0}. PDF not created
+В запросе нет букв или цифр	У запиті немає літер або цифр	The query has no letters or digits
+Вопрос отменён	Питання скасовано	Question cancelled
+Нужен ответ на вопрос на устройстве, где запущено действие	Потрібна відповідь на запитання на пристрої, де запущено дію	Answer the question on the device that started the action

@@ -118,6 +118,8 @@ class PointAiTrialTest {
         val text = cloudDestination(CapabilityId("ai"), aiService = POINT_AI_SERVICE_ID)
 
         assertTrue(text, text.contains("Point"))
+        assertTrue(text, text.contains("другие допустимые сервисы"))
+        assertTrue(text, text.contains("запомнится"))
         assertTrue(text, text.length <= 120)
         listOf("Groq", "Cloudflare").forEach { assertFalse("назван сервис, выбранный Point: $it", text.contains(it)) }
     }

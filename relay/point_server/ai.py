@@ -18,6 +18,8 @@ from __future__ import annotations
 
 import json
 import socket
+import threading
+import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -30,6 +32,8 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 # Предел ответа: проба — это прочитать, понять, перевести, а не написать книгу.
 MAX_TOKENS = 4096
 TIMEOUT_SECONDS = 60
+MAX_RESPONSE_BYTES = 1024 * 1024
+MAX_IN_FLIGHT = 4
 
 
 @dataclass(frozen=True)
@@ -59,13 +63,19 @@ def upstreams(groq_key: str, cloudflare_key: str, cloudflare_account: str) -> li
 
 
 def answered(body: bytes) -> bool:
-    """Ответ модели голосом OpenAI: JSON с непустым `choices`."""
+    """An answer must contain usable assistant text, not just a choices envelope."""
+    if len(body) > MAX_RESPONSE_BYTES:
+        return False
     try:
         data = json.loads(body)
-    except ValueError:
+    except (ValueError, RecursionError):
         return False
     choices = data.get("choices") if isinstance(data, dict) else None
-    return isinstance(choices, list) and len(choices) > 0
+    if not isinstance(choices, list) or not choices or not isinstance(choices[0], dict):
+        return False
+    message = choices[0].get("message")
+    content = message.get("content") if isinstance(message, dict) else None
+    return isinstance(content, str) and bool(content.strip())
 
 
 class AiGateway:
@@ -84,14 +94,27 @@ class HttpAiGateway(AiGateway):
     def __init__(self, ups: list[Upstream], opener: Callable = urllib.request.urlopen):
         self.ups = ups
         self.opener = opener
+        self._slots = threading.BoundedSemaphore(MAX_IN_FLIGHT)
 
     @property
     def available(self) -> bool:
         return bool(self.ups)
 
     def ask(self, messages: list, max_tokens: int) -> tuple[int, bytes, str]:
+        if not self._slots.acquire(blocking=False):
+            return 503, b"", ""
+        try:
+            return self._ask(messages, max_tokens)
+        finally:
+            self._slots.release()
+
+    def _ask(self, messages: list, max_tokens: int) -> tuple[int, bytes, str]:
+        deadline = time.monotonic() + TIMEOUT_SECONDS
         last = 503
         for up in self.ups:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return 504, b"", ""
             body = json.dumps({
                 "model": up.model,
                 "messages": messages,
@@ -103,8 +126,10 @@ class HttpAiGateway(AiGateway):
                 "User-Agent": UA,
             })
             try:
-                with self.opener(req, timeout=TIMEOUT_SECONDS) as resp:
-                    reply = resp.read()
+                with self.opener(req, timeout=remaining) as resp:
+                    reply = resp.read(MAX_RESPONSE_BYTES + 1)
+                if time.monotonic() >= deadline:
+                    return 504, b"", ""
                 # 2xx — ещё не ответ модели: пустое тело, страница или ошибка в обёртке 200
                 # списали бы пробу за то, что телефон не прочтёт. Такое — повод спросить
                 # следующего, как любой отказ (охота 27.11.2026, второе мнение Codex).

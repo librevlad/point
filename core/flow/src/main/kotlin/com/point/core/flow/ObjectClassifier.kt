@@ -16,7 +16,14 @@ class ObjectClassifier {
 
         // Имя и mime промолчали — спрашиваем сами байты (файл без расширения из
         // менеджера иначе становился мёртвым «неизвестным» при читаемом тексте внутри).
-        val kind = if (declared == ObjectKind.UNKNOWN) kindFromBytes(head) else declared
+        val observed = kindFromBytes(head)
+        // Strong PDF/image signatures override a misleading extension or MIME.
+        // Do not treat ZIP signatures as a conflict with valid Office containers.
+        val kind = when {
+            observed == ObjectKind.PDF || observed == ObjectKind.IMAGE -> observed
+            declared == ObjectKind.UNKNOWN -> observed
+            else -> declared
+        }
 
         val features = buildSet {
             if (sizeBytes >= LARGE_THRESHOLD_BYTES) add(Feature.LARGE)

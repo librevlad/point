@@ -60,6 +60,17 @@ fun findInText(text: CharSequence, query: String): List<Int> {
     return found
 }
 
+/** Search within each known page; a phrase cannot span two separate pages. */
+fun findInDocumentText(text: CharSequence, query: String, starts: List<PageStart>): List<Int> {
+    if (starts.isEmpty()) return findInText(text, query)
+    val boundaries = starts.map { it.offset }.filter { it in 0 until text.length }.distinct().sorted()
+    if (boundaries.isEmpty()) return findInText(text, query)
+    val offsets = (listOf(0) + boundaries).distinct() + text.length
+    return offsets.zipWithNext().flatMap { (from, to) ->
+        findInText(text.subSequence(from, to), query).map { it + from }
+    }
+}
+
 /**
  * На каких страницах стоят находки [hits] — номера по возрастанию, без повторов, или `null`,
  * если хотя бы одну находку к странице не привязать (#1014).

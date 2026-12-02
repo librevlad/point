@@ -165,4 +165,13 @@ class PageSearchTest {
 
         assertEquals(listOf("a", "b"), split.findOnPage("2. 1!").single().ids)
     }
+
+    @Test fun familiarSpellingsAndGroupedAmounts() {
+        assertTrue(findInText("Счёт", "счет").isNotEmpty())
+        assertTrue(findInText("пʼять", "п'ять").isNotEmpty())
+        assertTrue(findInText("1 450,00", "1.450,00").isNotEmpty())
+        assertTrue(findInText("14.2", "142").isEmpty())
+        assertTrue(findInText("01.12.2020", "01122020").isEmpty())
+        assertTrue(findInText("і", "и").isEmpty())
+    }
 }

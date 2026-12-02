@@ -15,13 +15,13 @@ class FileConsent(private val file: File) : PrivacyConsent {
     private val lock = Any()
 
     override suspend fun allowed(scope: CloudScope): Boolean = synchronized(lock) {
-        remembersConsent(scope) && scope.name in lines()
+        remembersConsent(scope) && storageKey(scope) in lines()
     }
 
     override suspend fun allow(scope: CloudScope) {
         if (!remembersConsent(scope)) return
         synchronized(lock) {
-            val kept = (lines() + scope.name).distinct()
+            val kept = (lines().filterNot { it == scope.name } + storageKey(scope)).distinct()
             runCatching {
                 file.parentFile?.mkdirs()
                 file.writeText(kept.joinToString("\n"))
@@ -31,9 +31,12 @@ class FileConsent(private val file: File) : PrivacyConsent {
 
     override suspend fun revoke(scope: CloudScope) {
         synchronized(lock) {
-            runCatching { file.writeText(lines().filterNot { it == scope.name }.joinToString("\n")) }
+            runCatching { file.writeText(lines().filterNot { it == scope.name || it == storageKey(scope) }.joinToString("\n")) }
         }
     }
+
+    // Legacy consent named a single recipient; it must not silently grant the whole chain.
+    private fun storageKey(scope: CloudScope) = scope.name + "_V2"
 
     private fun lines(): List<String> =
         runCatching { file.readLines().filter { it.isNotBlank() } }.getOrDefault(emptyList())

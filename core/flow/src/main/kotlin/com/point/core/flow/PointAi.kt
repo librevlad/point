@@ -122,11 +122,11 @@ fun aiTrialOfferOf(signedIn: Boolean, quota: PointAiTrial?, offer: PointAiTrial?
     }
 
 fun aiTrialTitle(offer: AiTrialOffer): String = when {
-    !offer.signedIn -> tr("Войти — и {0} AI-действий без ключа", offer.trial)
+    !offer.signedIn -> tr("Войти и проверить доступность пробы AI")
     offer.left > 0 -> tr("Пробных AI-действий осталось: {0} из {1}", offer.left, offer.trial)
     else -> tr("Пробные AI-действия кончились — дальше нужен свой ключ")
 }
 
 /** Куда уйдёт объект и как войти — одной фразой под предложением. */
 val AI_TRIAL_HOW: String
-    get() = tr("Point передаст объект через свой сервер сервису AI, который не учится на присланном. Вход — через Google.")
+    get() = tr("Проба передаёт объект через Point к AI-сервисам, не использующим присланное для обучения; возможен переход между ними. Вход — через Google.")

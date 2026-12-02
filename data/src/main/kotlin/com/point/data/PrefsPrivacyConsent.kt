@@ -46,6 +46,7 @@ class PrefsPrivacyConsent @Inject constructor(
     }
 
     private companion object {
-        const val CLOUD = "cloud_allowed"
+        // Old grants described only one provider. Ask once again for the broader, explicit scope.
+        const val CLOUD = "cloud_allowed_v2"
     }
 }

@@ -68,14 +68,17 @@ internal suspend fun picturesToPdf(
     name: String,
     page: suspend (File) -> PdfPicture?,
 ): ActionResult {
-    val files = collectionFiles(input, children)
+    // Do not use collectionFiles: it deliberately filters missing files.
+    val files = com.point.core.flow.inCollectionOrder(children(input).map(::File),
+        com.point.core.flow.collectionOrder(input.metadata)) { it.name }
 
     var pages = 0
     var wholeFrames = 0
     return PDDocument().use { document ->
         for (file in files) {
             reportStage(tr("Страница {0}", pages + 1))
-            val picture = page(file) ?: continue
+            val picture = page(file) ?: return ActionResult.Failure(
+                tr("Не удалось прочитать страницу {0} — PDF не создан",pages+1),recoverable=true)
             document.addPicture(picture.image)
             if (picture.wholeFrame) wholeFrames++
             pages++

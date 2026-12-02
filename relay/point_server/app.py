@@ -319,6 +319,31 @@ def _kind_word(mime: str, name: str) -> str:
     return t("Файл")
 
 
+def browser_media(name: str, mime: str, head: bytes) -> str | None:
+    """Only known browser containers, corroborated by their header. Never serve arbitrary HTML as media."""
+    ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    if len(head) >= 12 and head[4:8] == b"ftyp":
+        brand = head[8:12]
+        if ext in ("m4a", "m4b") or brand in (b"M4A ", b"M4B ") or mime == "audio/mp4":
+            return "audio/mp4"
+        if ext == "mov" or brand == b"qt  ":
+            return "video/quicktime"
+        return "video/mp4"
+    if head.startswith(b"OggS"):
+        if ext in ("ogv",) or mime == "video/ogg":
+            return "video/ogg"
+        return "audio/ogg"
+    if head.startswith(b"\x1a\x45\xdf\xa3") and (ext == "webm" or mime in ("video/webm", "audio/webm")):
+        return "audio/webm" if mime == "audio/webm" else "video/webm"
+    if head.startswith(b"RIFF") and head[8:12] == b"WAVE":
+        return "audio/wav"
+    if head.startswith(b"fLaC"):
+        return "audio/flac"
+    if head.startswith(b"ID3") or (len(head) >= 2 and head[0] == 255 and head[1] & 0xe0 == 0xe0 and ext == "mp3"):
+        return "audio/mpeg"
+    return None
+
+
 def _readable_text(mime: str, data: bytes) -> bool:
     """
     Присланное можно прочитать глазами прямо на странице.
@@ -872,7 +897,7 @@ def create_app(
         except Exception:
             # Занятое действие возвращается при любом срыве, не только при названном отказе.
             status, payload = 500, b""
-        if status != 200:
+        if status != 200 or not ai_mod.answered(payload):
             store.ai_refund(conn, user_id=me.user_id, day=day)
             return ai_refusal(502, "ai_failed", t("Сервисы AI сейчас не отвечают. Попробуйте позже."))
         left = max(0, d.settings.ai_trial - store.ai_used(conn, me.user_id))
@@ -1057,7 +1082,8 @@ def create_app(
             raise
         return path
 
-    def _file_response(path: str, media_type: str, headers: dict[str, str]) -> Response:
+    def _file_response(path: str, media_type: str, headers: dict[str, str],
+                       range_header: str | None = None, ranges: bool = False) -> Response:
         """Файл — с диска кусками, а не целиком в памяти (проверка рецензентами 27.11.2026).
 
         Ссылка `/d/…` открыта без входа: прежде двадцать медленных читателей одного файла на
@@ -1067,17 +1093,44 @@ def create_app(
         f = open(path, "rb")
         size = os.fstat(f.fileno()).st_size
 
+        start, end, status = 0, size - 1, 200
+        extra = {"Accept-Ranges": "bytes"} if ranges else {}
+        if ranges and range_header:
+            import re
+            match = re.fullmatch(r"bytes=(\d{0,19})-(\d{0,19})", range_header.strip())
+            try:
+                if not match or not any(match.groups()) or not size:
+                    raise ValueError()
+                first, last = match.groups()
+                if first:
+                    start = int(first)
+                    end = min(size - 1, int(last)) if last else size - 1
+                else:
+                    suffix = int(last)
+                    if suffix <= 0:
+                        raise ValueError()
+                    start = max(0, size - suffix)
+                if start >= size or start > end:
+                    raise ValueError()
+            except ValueError:
+                f.close()
+                return Response(status_code=416, headers={"Content-Range": f"bytes */{size}", **extra})
+            status = 206
+            extra["Content-Range"] = f"bytes {start}-{end}/{size}"
+        length = max(0, end - start + 1)
+        f.seek(start)
+
         def chunks():
-            while True:
-                block = f.read(1 << 16)
+            remaining = length
+            while remaining:
+                block = f.read(min(1 << 16, remaining))
                 if not block:
                     return
+                remaining -= len(block)
                 yield block
 
-        # Закрывает файл фоновая задача: она идёт и тогда, когда читатель оборвал связь, — иначе
-        # дескриптор висел бы до сборки мусора (проверка рецензентами).
-        return StreamingResponse(chunks(), media_type=media_type,
-                                 headers={**headers, "Content-Length": str(size)},
+        return StreamingResponse(chunks(), media_type=media_type, status_code=status,
+                                 headers={**headers, **extra, "Content-Length": str(length)},
                                  background=BackgroundTask(f.close))
 
     def _commit_own(d: Deps, user_id: str, token: str, staged: str, commit, device_id: str | None = None):
@@ -1235,7 +1288,7 @@ def create_app(
         return PlainTextResponse(did, headers={"X-Drop-Id": did})
 
     @app.get("/d/{drop_id}")
-    def drop_get(drop_id: str, raw: int = 0, d: Deps = Depends(deps)):
+    def drop_get(drop_id: str, request: Request, raw: int = 0, d: Deps = Depends(deps)):
         """Открыто нарочно: ссылка и есть пропуск, и эти байты сервер видит (названная цена)."""
         got = mailbox.drop_find(_blobs_root(d), drop_id)
         if not got:
@@ -1279,8 +1332,10 @@ def create_app(
         here = "/d/" + drop_id + "?raw=1"
         if not raw and base.startswith("image/"):
             return HTMLResponse(pages.drop_image_page(name, here, _weight(size), left))
-        if not raw and base.startswith("audio/"):
-            return HTMLResponse(pages.drop_audio_page(name, here, mime, _weight(size), left))
+        with open(path, "rb") as stream:
+            media = browser_media(name, base, stream.read(64))
+        if not raw and media:
+            return HTMLResponse(pages.drop_audio_page(name, here, media, _weight(size), left))
         if not raw:
             return HTMLResponse(
                 pages.drop_file_page(name, here, _kind_word(mime, name), _weight(size), left)
@@ -1288,7 +1343,8 @@ def create_app(
 
         quoted = urllib.parse.quote(name)
         try:
-            return _file_response(path, mime, {"Content-Disposition": "attachment; filename*=UTF-8''" + quoted})
+            return _file_response(path, media or mime, {"Content-Disposition": "attachment; filename*=UTF-8''" + quoted,
+                "X-Content-Type-Options": "nosniff"}, request.headers.get("range"), ranges=True)
         except FileNotFoundError:
             return HTMLResponse(pages.drop_gone_page(), status_code=404)
 

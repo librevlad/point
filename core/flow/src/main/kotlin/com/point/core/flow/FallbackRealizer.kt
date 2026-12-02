@@ -6,6 +6,8 @@ import com.point.core.model.Findings
 import com.point.core.model.PointObject
 
 import com.point.core.model.tr
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 class FallbackRealizer(
     override val capabilityId: CapabilityId,
     private val chain: List<Realizer>,
@@ -14,6 +16,7 @@ class FallbackRealizer(
     override suspend fun perform(input: PointObject, amendment: String?): ActionResult {
         var last: ActionResult = ActionResult.Failure(NOBODY_TO_DO_IT, recoverable = true)
         for ((index, realizer) in chain.withIndex()) {
+            currentCoroutineContext().ensureActive()
             val result = realizer.perform(input, amendment)
             last = result
             if (!defers(result) || index == chain.lastIndex) return result
