@@ -46,7 +46,11 @@ suspend fun firstEntity(extractor: EntityExtractor, input: PointObject, type: En
     if (type.asExtractedKind() == input.state.kind) return input.uri.value.takeIf { it.isNotBlank() }
     val text = entitySourceText(input)
     if (text.isBlank()) return null
-    return extractor.extract(text).firstOrNull { it.type == type }?.value
+    val fromOcr = input.provenance == com.point.core.model.Provenance.OCR ||
+        input.metadata.containsKey(META_OCR_TEXT_REF) || input.metadata.containsKey(META_OCR_ATOMS_REF)
+    return extractor.extract(text).firstOrNull {
+        it.type == type && (!fromOcr || it.isPlausibleOcrEmail())
+    }?.value
 }
 
 private fun dialable(phone: String) = phone.filter { it.isDigit() || it == '+' }
