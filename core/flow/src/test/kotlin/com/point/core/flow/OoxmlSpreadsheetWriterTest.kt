@@ -242,4 +242,24 @@ class OoxmlSpreadsheetWriterTest {
             }
         }
     }
+
+    @Test fun `source worksheet retains the original bytes without changing editable cells`() = runBlocking {
+        val original = OriginalPage(byteArrayOf(1, 2, 3, 4), "png", 1200, 1600)
+        val plan = sheetPlanOf(listOf(listOf("A", "B"), listOf("001", "42")),
+            mapOf((1 to 1) to listOf("42", "43"))).copy(original = original)
+        val ref = OoxmlSpreadsheetWriter(store).write(plan)
+        ZipFile(File(ref.value)).use { zip ->
+            fun part(name: String) = zip.getInputStream(zip.getEntry(name)).readBytes()
+            assertTrue(original.bytes.contentEquals(part("xl/media/original.png")))
+            val parts = listOf("[Content_Types].xml", "xl/workbook.xml",
+                "xl/_rels/workbook.xml.rels", "xl/worksheets/sheet3.xml",
+                "xl/worksheets/_rels/sheet3.xml.rels", "xl/drawings/drawing1.xml",
+                "xl/drawings/_rels/drawing1.xml.rels")
+            val parser = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = true }.newDocumentBuilder()
+            parts.forEach { name -> parser.parse(java.io.ByteArrayInputStream(part(name))) }
+            assertTrue(part("xl/workbook.xml").decodeToString().contains("sheetId=\"3\""))
+            assertTrue(part("xl/workbook.xml").decodeToString().contains("state=\"hidden\""))
+            assertTrue(sheetOf(ref).contains(">001<"))
+        }
+    }
 }

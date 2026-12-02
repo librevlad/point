@@ -24,11 +24,24 @@ data class OriginalPage(val bytes: ByteArray, val extension: String, val width: 
 internal fun originalPage(path: String): OriginalPage? {
     val file = File(path)
     if (!file.isFile || file.length() !in 24L..(20L * 1024 * 1024)) return null
-    val bytes = runCatching { file.readBytes() }.getOrNull() ?: return null
+    val bytes = runCatching {
+        file.inputStream().use { stream ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(8192)
+            while (true) {
+                val n = stream.read(buffer)
+                if (n < 0) break
+                if (out.size() + n > 20 * 1024 * 1024) return null
+                out.write(buffer, 0, n)
+            }
+            out.toByteArray()
+        }
+    }.getOrNull()?.takeIf { it.size >= 24 } ?: return null
     fun b(i: Int) = bytes[i].toInt() and 255
     fun u16(i: Int) = b(i) * 256 + b(i + 1)
     fun u32(i: Int) = (0..3).fold(0L) { n, j -> n * 256 + b(i + j) }
-    if (bytes.size >= 33 && listOf(137,80,78,71,13,10,26,10).indices.all { b(it) == listOf(137,80,78,71,13,10,26,10)[it] } &&
+    val pngMagic = listOf(137,80,78,71,13,10,26,10)
+    if (bytes.size >= 33 && pngMagic.indices.all { b(it) == pngMagic[it] } &&
         bytes.copyOfRange(12,16).decodeToString() == "IHDR") {
         val w = u32(16); val h = u32(20)
         if (w in 1L..20000L && h in 1L..20000L && w * h <= 100_000_000L)
@@ -127,3 +140,12 @@ fun reconstructPhotoLayout(layer: AtomLayer): List<ReplicaBlock> {
 }
 
 internal fun trReplicaNotice(): String = com.point.core.model.tr("Редактируемая реконструкция — сверьте с оригиналом; подписи и печати подтверждаются только оригиналом.")
+
+/** Retain the recognized text if positional OCR omits or duplicates any token. */
+internal fun replicaCoversText(blocks: List<ReplicaBlock>, text: String): Boolean {
+    fun tokens(s: String) = s.split(Regex("\\s+")).filter { it.isNotEmpty() }.groupingBy { it }.eachCount()
+    val reconstructed = blocks.flatMap { block ->
+        if (block.table.isEmpty()) block.lines.map { it.text } else block.table.flatten()
+    }.joinToString(" ")
+    return tokens(reconstructed) == tokens(text)
+}

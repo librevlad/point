@@ -99,7 +99,7 @@ class OoxmlDocxWriter(
         append("""<w:t xml:space="preserve">""").append(xml(line.text)).append("</w:t></w:r></w:p>")
     }
 
-     private suspend fun crops(blocks: List<DocBlock>): Map<Int, Crop> =
+    private suspend fun crops(blocks: List<DocBlock>): Map<Int, Crop> =
         blocks.withIndex()
             .filter { (_, block) -> block.uncertain && block.evidence != null }
             .take(MAX_EVIDENCE_CROPS)

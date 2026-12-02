@@ -66,7 +66,7 @@ class WordRealizer(
                         reportStage(tr("Собираю документ"))
                         val layout = layer?.let(::reconstructPhotoLayout).orEmpty()
                         // A better known reading must not be replaced by a weaker positional layer.
-                        val sameReading = layer?.text?.filterNot(Char::isWhitespace) == text.filterNot(Char::isWhitespace)
+                        val sameReading = replicaCoversText(layout, text)
                         val original = if (photo) originalPage(input.uri.value) else null
                         val blocks = if (layout.isNotEmpty() && sameReading) layout
                             else toParagraphs(text).map { ReplicaBlock(listOf(ReplicaLine(it))) }

@@ -24,4 +24,11 @@ class PhotoDocumentLayoutTest {
         assertTrue(block.lines.single().uncertain)
         assertEquals("A B", block.lines.single().text)
     }
+
+    @Test fun `replica cannot replace a more complete reading`() {
+        val blocks = listOf(ReplicaBlock(listOf(ReplicaLine("A B"))))
+        assertTrue(replicaCoversText(blocks, "B A"))
+        assertFalse(replicaCoversText(blocks, "A B C"))
+        assertFalse(replicaCoversText(blocks, "A B B"))
+    }
 }
