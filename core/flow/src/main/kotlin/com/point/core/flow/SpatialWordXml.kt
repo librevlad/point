@@ -8,7 +8,6 @@ internal object SpatialWordXml {
         .replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
     fun table(page:SpatialDocument):String? {
         val grid=nativeReplicaGrid(page)?:return null
-        if(grid.recovery.isNotEmpty())return null
         val scale=minOf(11200.0/page.width,15000.0/page.height)
         fun twips(v:Float)=(v*scale).roundToInt().coerceAtLeast(0)
         val widths=grid.x.zipWithNext().map{(a,b)->(twips(b)-twips(a)).coerceAtLeast(1)}

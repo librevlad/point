@@ -58,6 +58,7 @@ class OoxmlDocxWriter(
         withContext(Dispatchers.IO) {
             val image=original?.let{Crop(1,EvidenceImage(it.bytes,it.width,it.height,it.extension))}
             val table=SpatialWordXml.table(page)
+            val recovery=if(table!=null)nativeReplicaGrid(page)?.recovery.orEmpty() else emptyList()
             val ref=store.newScratchFile("docx")
             ZipOutputStream(File(ref.value).outputStream().buffered()).use{zip->
                 val images=listOfNotNull(image)
@@ -75,10 +76,14 @@ class OoxmlDocxWriter(
                     if(table!=null)append(table)
                     else page.cells.filter{it.text.isNotBlank()}.sortedWith(compareBy<SpatialCell>{it.box.top}.thenBy{it.box.left})
                         .forEach{append(paragraph(ReplicaLine(it.text,fontHalfPoints=it.fontPt*2,uncertain=it.uncertain)))}
-                    if(review.isNotEmpty()){
+                    if(review.any{it.reason!="model-single-reading"}||recovery.isNotEmpty()){
                         append("""<w:p><w:r><w:br w:type="page"/></w:r></w:p>""")
                         append(paragraph(ReplicaLine(com.point.core.model.tr("Неподтверждённые варианты чтения, не текст документа"),fontHalfPoints=20,uncertain=true)))
-                        review.forEach{entry->
+                        recovery.forEach{cell->
+                            val location="["+cell.box.left.toInt()+", "+cell.box.top.toInt()+"]"
+                            append(paragraph(ReplicaLine(location+" layout-overlap "+cell.text,fontHalfPoints=18,uncertain=true)))
+                        }
+                        review.filter{it.reason!="model-single-reading"}.forEach{entry->
                             val location="["+entry.box.left.toInt()+", "+entry.box.top.toInt()+"]"
                             append(paragraph(ReplicaLine(location+" "+entry.reason+" "+entry.text,fontHalfPoints=18,uncertain=true)))
                         }

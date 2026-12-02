@@ -68,5 +68,28 @@ class VisionExcelIntegrationTest {
             testKnowledge(),rasterReader=raster,cloudPrivacy=privacyAt(PrivacyLevel.DEVICE_ONLY))
         assertTrue(privateAction.perform(input,null) is ActionResult.Failure)
         assertEquals(6,seen.size)
+
+        seen.clear()
+        val recognizer=object:TextRecognizer{
+            override suspend fun recognize(obj:PointObject):String=error("OCR must not feed model-first Word")
+        }
+        val wordAction=WordPlusRealizer(providers.first(),testKnowledge(),OoxmlDocxWriter(FileBackedStore,crop),recognizer,
+            VisionOfficeReader(providers,raster,crop,FileBackedStore,testKnowledge()))
+        val word=wordAction.perform(input,null)
+        assertTrue(word.toString(),word is ActionResult.Success)
+        val wordOutput=(word as ActionResult.Success).result
+        assertEquals("vision-regions",wordOutput.metadata["document.reading"])
+        assertEquals(6,seen.size)
+        ZipFile(File(wordOutput.uri.value)).use{zip->
+            fun part(name:String)=zip.getInputStream(zip.getEntry(name)).readBytes()
+            val xml=part("word/document.xml").decodeToString()
+            assertTrue(xml.contains("<w:tbl>"))
+            val main=xml.substringBefore("""<w:br w:type="page"/>""")
+            assertTrue(main.contains(">001<"))
+            assertFalse(main.contains(">007<"))
+            assertTrue(xml.contains("007"))
+            assertTrue(File(source.value).readBytes().contentEquals(part("word/media/evidence-1.png")))
+            javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xml.byteInputStream())
+        }
     }
 }

@@ -93,7 +93,7 @@ class WordPlusRealizer(
                             val ref=docx.writeSpatial(read.page,read.original,read.result.review)
                             return@runCatching ActionResult.Success(ResultObject(ObjectKind.OFFICE,DOCX_MIME,ref,
                                 read.metadata()+mapOf("op" to "to-word-plus","name" to tr("документ.docx"),
-                                    "document.geometry" to if(SpatialWordXml.table(read.page)!=null)"native-grid" else "readable-blocks")))
+                                    "document.geometry" to if(nativeReplicaGrid(read.page)!=null)"native-grid" else "readable-blocks")))
                         }
                         else->Unit
                     }

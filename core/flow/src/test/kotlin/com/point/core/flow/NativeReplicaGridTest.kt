@@ -43,7 +43,8 @@ class NativeReplicaGridTest {
         val b=cell(20f,20f,90f,40f,"B").copy(border=false)
         val page=SpatialDocument(200f,200f,listOf(a,b),1)
         assertEquals(listOf("B"),nativeReplicaGrid(page)!!.recovery.map{it.text})
-        assertNull(SpatialWordXml.table(page))
+        assertNotNull(SpatialWordXml.table(page))
+        assertTrue(SpatialWordXml.table(page)!!.contains(">A<"))
     }
     @Test fun centerAndRightAlignmentAreMeasured(){
         val c=cell(0f,0f,100f,30f,"001")
