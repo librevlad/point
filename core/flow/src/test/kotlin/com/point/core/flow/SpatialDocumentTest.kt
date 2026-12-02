@@ -83,4 +83,13 @@ class SpatialDocumentTest {
         val blank=reconcileRegionReading(AtomLayer(listOf(old,other)),montage,AtomLayer(emptyList()))
         assertEquals(2,blank.atoms.size)
     }
+
+    @Test fun `replica rejects unknown addresses and unaddressed content`() {
+        val layer=AtomLayer(listOf(Atom("a","Original",Box(10f,10f,80f,24f))))
+        val literal=LayoutAnswer(listOf(BlockAnswer(BlockRole.NOTE,null,BlockContent.Text(CellAnswer.Literal("Invented")))))
+        assertEquals(layer.atoms,groundedReplicaLayer(layer,listOf(literal)).atoms)
+        val unknown=LayoutAnswer(listOf(BlockAnswer(BlockRole.NOTE,null,
+            BlockContent.Text(CellAnswer.Ids(listOf("missing"))))))
+        assertEquals(layer.atoms,groundedReplicaLayer(layer,listOf(unknown)).atoms)
+    }
 }

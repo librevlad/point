@@ -340,6 +340,7 @@ class ExcelRealizer(
             .sortedByDescending { it.strongVision }
 
         val layouts = mutableListOf<DocumentLayout>()
+        val acceptedAnswers = mutableListOf<LayoutAnswer>()
         val tables = mutableListOf<List<List<String>>>()
 
         val cellCandidates = mutableListOf<Map<Pair<Int, Int>, List<String>>>()
@@ -379,6 +380,7 @@ class ExcelRealizer(
                         continue
                     }
                     layouts += layout
+                    acceptedAnswers += answer
                     if (gridRows.isNotEmpty()) {
                         tables += gridRows
                         cellCandidates += layout.grid?.candidates.orEmpty()
@@ -455,7 +457,8 @@ class ExcelRealizer(
             return PageRead.Refused(tr("На странице не нашлось ничего, что можно положить в таблицу"))
         }
 
-        return PageRead.Table(plan, document, mode, layouts.size, consensus.sources, layer)
+        return PageRead.Table(plan, document, mode, layouts.size, consensus.sources,
+            layer?.let { groundedReplicaLayer(it, acceptedAnswers) })
     }
 
     private class Reads(val answers: List<Result<String>>, val next: Int)

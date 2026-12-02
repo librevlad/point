@@ -46,7 +46,12 @@ class OoxmlSpreadsheetWriter(
             val spatialName = attrXml(com.point.core.model.tr("Редактируемый макет"))
             val pageName = attrXml(com.point.core.model.tr("Макет страницы (черновик)"))
             val spatialSheet = if (spatial != null) """<sheet name="$spatialName" sheetId="4" r:id="rId5"/><sheet name="$pageName" sheetId="5" r:id="rId6"/>""" else ""
-            zip.put("xl/workbook.xml", workbook(hasCand).replace("</sheets>", spatialSheet + sourceSheet + "</sheets>"))
+            val book = workbook(hasCand).replace("</sheets>", spatialSheet + sourceSheet + "</sheets>")
+            // Open the physical draft rather than an unstyled data sheet. Keep sheet1 for
+            // existing importers and data users, and leave the source on its own tab.
+            val active = if (hasCand) 3 else 2
+            zip.put("xl/workbook.xml", if(spatial!=null) book.replace("<sheets>",
+                """<bookViews><workbookView activeTab="$active"/></bookViews><sheets>""") else book)
             val sourceRel = if (original != null) """<Relationship Id="rId4" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet3.xml"/>""" else ""
             val spatialRel = if (spatial != null) """<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet4.xml"/><Relationship Id="rId6" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet5.xml"/>""" else ""
             zip.put("xl/_rels/workbook.xml.rels", workbookRels(hasCand).replace("</Relationships>", sourceRel + spatialRel + "</Relationships>"))
