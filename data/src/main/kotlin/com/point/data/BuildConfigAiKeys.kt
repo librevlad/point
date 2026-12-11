@@ -24,6 +24,7 @@ class BuildConfigAiKeys @Inject constructor() : BuiltInAiKeys {
         "modelscope" to BuildConfig.MODELSCOPE_API_KEY,
         "nvidia" to BuildConfig.NVIDIA_API_KEY,
         "anthropic" to BuildConfig.ANTHROPIC_API_KEY,
+        "cohere" to BuildConfig.COHERE_API_KEY,
     )
 
     override fun key(providerId: String): String = ours[providerId].orEmpty().trim()

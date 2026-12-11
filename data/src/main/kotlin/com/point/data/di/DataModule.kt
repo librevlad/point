@@ -784,6 +784,7 @@ abstract class DataModule {
                 // померян на корпусе, он стоит после тех, кого уже знаем.
                 openAiModels("modelscope", BuildConfig.MODELSCOPE_BASE_URL, BuildConfig.MODELSCOPE_API_KEY, BuildConfig.MODELSCOPE_MODELS) +
                 openAiModels("nvidia", BuildConfig.NVIDIA_BASE_URL, BuildConfig.NVIDIA_API_KEY, BuildConfig.NVIDIA_MODELS) +
+                openAiModels("cohere", BuildConfig.COHERE_BASE_URL, BuildConfig.COHERE_API_KEY, BuildConfig.COHERE_MODELS) +
                 cloudflareModels()
 
         @Provides

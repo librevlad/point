@@ -13,6 +13,15 @@ val localProps = Properties().apply {
 }
 fun prop(key: String, default: String = "") = "\"${localProps.getProperty(key, default)}\""
 
+// Ключи моделей и адрес relay из local.properties (он в .gitignore). Попадают только в сборки,
+// которые никому не раздаются: debug и personal. Релиз и dogfood уходят людям — в них пусто.
+val secretProps = listOf(
+    "GEMINI_API_KEY", "RELAY_URL", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY",
+    "GROQ_API_KEY", "MISTRAL_API_KEY", "CEREBRAS_API_KEY", "SAMBANOVA_API_KEY", "ZHIPU_API_KEY",
+    "OCRSPACE_API_KEY", "CLOUDFLARE_API_KEY", "CLOUDFLARE_ACCOUNT_ID", "MODELSCOPE_API_KEY",
+    "NVIDIA_API_KEY", "OVH_API_KEY", "COHERE_API_KEY",
+)
+
 android {
     namespace = "com.point.data"
     compileSdk = libs.versions.compileSdk.get().toInt()
@@ -78,6 +87,11 @@ android {
         buildConfigField("String", "MODELSCOPE_BASE_URL", prop("MODELSCOPE_BASE_URL", "https://api-inference.modelscope.ai/v1"))
         buildConfigField("String", "MODELSCOPE_MODELS", prop("MODELSCOPE_MODELS", "Qwen/Qwen3.8-27B,OpenGVLab/InternVL3_5-241B-A28B"))
 
+        // Cohere — OpenAI-совместимый адрес и модели те же, что в «Ключах AI» (AiProviders.kt).
+        buildConfigField("String", "COHERE_API_KEY", "\"\"")
+        buildConfigField("String", "COHERE_BASE_URL", prop("COHERE_BASE_URL", "https://api.cohere.ai/compatibility/v1"))
+        buildConfigField("String", "COHERE_MODELS", prop("COHERE_MODELS", "command-a-vision-07-2025,command-a-03-2025"))
+
 
         buildConfigField("String", "OVH_API_KEY", "\"\"")
         buildConfigField("String", "OVH_BASE_URL", prop("OVH_BASE_URL", "https://oai.endpoints.kepler.ai.cloud.ovh.net/v1"))
@@ -89,28 +103,21 @@ android {
 
     buildTypes {
         debug {
-
-            buildConfigField("String", "GEMINI_API_KEY", prop("GEMINI_API_KEY"))
-            buildConfigField("String", "RELAY_URL", prop("RELAY_URL"))
-            buildConfigField("String", "ANTHROPIC_API_KEY", prop("ANTHROPIC_API_KEY"))
-            buildConfigField("String", "OPENAI_API_KEY", prop("OPENAI_API_KEY"))
-            buildConfigField("String", "OPENROUTER_API_KEY", prop("OPENROUTER_API_KEY"))
-            buildConfigField("String", "GROQ_API_KEY", prop("GROQ_API_KEY"))
-            buildConfigField("String", "MISTRAL_API_KEY", prop("MISTRAL_API_KEY"))
-            buildConfigField("String", "CEREBRAS_API_KEY", prop("CEREBRAS_API_KEY"))
-            buildConfigField("String", "SAMBANOVA_API_KEY", prop("SAMBANOVA_API_KEY"))
-            buildConfigField("String", "ZHIPU_API_KEY", prop("ZHIPU_API_KEY"))
-            buildConfigField("String", "OCRSPACE_API_KEY", prop("OCRSPACE_API_KEY"))
-            buildConfigField("String", "CLOUDFLARE_API_KEY", prop("CLOUDFLARE_API_KEY"))
-            buildConfigField("String", "CLOUDFLARE_ACCOUNT_ID", prop("CLOUDFLARE_ACCOUNT_ID"))
-            buildConfigField("String", "MODELSCOPE_API_KEY", prop("MODELSCOPE_API_KEY"))
-            buildConfigField("String", "NVIDIA_API_KEY", prop("NVIDIA_API_KEY"))
-            buildConfigField("String", "OVH_API_KEY", prop("OVH_API_KEY"))
+            secretProps.forEach { buildConfigField("String", it, prop(it)) }
         }
 
         create("dogfood") {
             initWith(getByName("release"))
             buildConfigField("String", "RELAY_URL", prop("RELAY_URL"))
+        }
+
+        // Своя сборка владельца с ключами (11.12.2026: ключи «встраивать в мою сборку, которая
+        // для меня»). Как dogfood, но с ключами из local.properties. Не выкладывается:
+        // publish-dogfood.sh собирает и сканирует только dogfood.
+        create("personal") {
+            initWith(getByName("dogfood"))
+            matchingFallbacks += listOf("dogfood", "release")
+            secretProps.forEach { buildConfigField("String", it, prop(it)) }
         }
     }
 
@@ -118,7 +125,7 @@ android {
     // владельца «только в dogfood, пока не померяем»): модели и распознаватель лежат
     // отдельно и в релиз не попадают.
     sourceSets {
-        listOf("debug", "dogfood").forEach { variant ->
+        listOf("debug", "dogfood", "personal").forEach { variant ->
             getByName(variant) {
                 kotlin.srcDir("src/localOcr/kotlin")
                 assets.srcDir("src/localOcr/assets")
@@ -153,6 +160,7 @@ dependencies {
     implementation(libs.tesseract4android)
     debugImplementation(libs.onnxruntime)
     "dogfoodImplementation"(libs.onnxruntime)
+    "personalImplementation"(libs.onnxruntime)
     implementation(libs.mlkit.entity.extraction)
     implementation(libs.mlkit.barcode)
     implementation(libs.mlkit.subject.segmentation)

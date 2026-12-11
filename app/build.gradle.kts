@@ -97,6 +97,14 @@ android {
             signingConfig = signingConfigs.findByName("release") ?: signingConfigs.getByName("debug")
             matchingFallbacks += listOf("release")
         }
+
+        // Своя сборка владельца: dogfood с ключами моделей (их подставляет :data). Подпись та же,
+        // поэтому встаёт поверх dogfood и ничего не стирает. Никуда не выкладывается.
+        create("personal") {
+            initWith(getByName("dogfood"))
+            matchingFallbacks.clear()
+            matchingFallbacks += listOf("dogfood", "release")
+        }
     }
 
     buildFeatures {
