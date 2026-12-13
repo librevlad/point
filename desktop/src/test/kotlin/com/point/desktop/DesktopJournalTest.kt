@@ -212,6 +212,21 @@ class DesktopJournalTest {
     }
 
     @Test
+    fun `restart closes abandoned local input but leaves a remote wait`() {
+        val question = stepOf("find", "Find", 100L, ActionResult.NeedsInput("What to find"))
+        val remote = awaitingStep("remote", "Remote", 200L, "Waiting for phone", 7)
+        val entry = JournalEntry("test.pdf", "test.pdf", ObjectKind.PDF.name, "application/pdf",
+            ObjectSource.LOCAL, 100L, steps = listOf(question, remote))
+        val store = FakeJournal(decodeJournal(encodeJournal(listOf(entry))))
+        val first = state(store).journal.value.single()
+        assertEquals(StepOutcome.FAILED, first.steps.first().outcome)
+        assertEquals(remote, first.steps.last())
+        assertEquals(1, store.saves)
+        assertEquals(first, state(store).journal.value.single())
+        assertEquals(1, store.saves)
+    }
+
+    @Test
     fun `выполненное действие становится станцией пути`() = runTest(dispatcher) {
         val store = FakeJournal()
         val said = "Ушло на HP LaserJet"
