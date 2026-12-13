@@ -14,6 +14,7 @@ import com.point.core.flow.CapabilityMeta
 import com.point.core.flow.Realizer
 import com.point.core.flow.Resolver
 import com.point.core.model.ActionResult
+import com.point.core.model.CapabilityId
 import com.point.core.model.ObjectState
 import com.point.core.model.PointObject
 import com.point.core.model.tr
