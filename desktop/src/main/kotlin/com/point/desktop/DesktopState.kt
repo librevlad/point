@@ -150,7 +150,11 @@ class DesktopState(
     private val _items = MutableStateFlow<List<InboxItem>>(emptyList())
     val items: StateFlow<List<InboxItem>> = _items.asStateFlow()
 
-    private val _journal = MutableStateFlow(runCatching { journalStore?.load() }.getOrNull().orEmpty())
+    private val _journal = MutableStateFlow(runCatching { journalStore?.load() }.getOrNull().orEmpty().let { loaded ->
+        closeInterruptedQuestions(loaded).also { restored ->
+            if (restored != loaded) runCatching { journalStore?.save(restored) }
+        }
+    })
 
     val journal: StateFlow<List<JournalEntry>> = _journal.asStateFlow()
 
@@ -1418,7 +1422,10 @@ class DesktopState(
         val title: String,
         val prompt: String,
         val suggestions: List<String> = emptyList(),
-    )
+    ) {
+        fun accepts(text: String): Boolean = text.isNotBlank() &&
+            (actionId != com.point.core.flow.FindCapability.ID.value || com.point.core.flow.isSearchable(text))
+    }
 
     private val _inputAsk = MutableStateFlow<InputAsk?>(null)
     val inputAsk: StateFlow<InputAsk?> = _inputAsk.asStateFlow()
@@ -1430,9 +1437,8 @@ class DesktopState(
      */
     fun answerInput(text: String) {
         val ask = _inputAsk.value ?: return
-        if (text.isBlank()) return
-        if(ask.actionId==com.point.core.flow.FindCapability.ID.value && !com.point.core.flow.isSearchable(text)) {
-            _message.value=tr("В запросе нет букв или цифр")
+        if (!ask.accepts(text)) {
+            if (text.isNotBlank()) _message.value = tr("В запросе нет букв или цифр")
             return
         }
         _inputAsk.value = null
