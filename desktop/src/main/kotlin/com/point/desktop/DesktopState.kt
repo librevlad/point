@@ -974,6 +974,8 @@ class DesktopState(
      * Телефонное действие отвеченным не считается: в объявлении телефона нет, на какой вопрос
      * отвечает его дверь, а угадывать по имени — значит топить чужое действие по совпадению.
      */
+    fun hintsFor(item: InboxItem) = registry.latentBubblesFor(graphOf(item))
+
     fun actionsFor(item: InboxItem): List<ActionChoice> {
         val graph = graphOf(item)
         val intent = com.point.core.flow.leadingIntent(graph)
