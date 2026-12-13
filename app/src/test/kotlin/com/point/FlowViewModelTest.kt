@@ -2363,6 +2363,26 @@ class FlowViewModelTest {
         assertEquals("готово", vm.ui.value.message)
     }
 
+    @Test fun `interrupted question survives as a dismissal notice without phantom focus`() = runTest(dispatcher) {
+        resolver.result = ActionResult.NeedsInput("What to find")
+        val first = vm()
+        first.onShared("uri", "image/png"); advanceUntilIdle()
+        first.onBubble(bubble()); advanceUntilIdle()
+        val saved = snapshot.saved.last().last()
+        assertTrue(saved.interruptedQuestion)
+        assertNull(saved.focusIds)
+        assertNull(saved.focusRegion)
+
+        snapshot.frames = listOf(saved.copy(ref = tempFile("synthetic image")))
+        val restored = vm()
+        restored.restoreJourney(); advanceUntilIdle()
+        assertNull(restored.ui.value.inputPrompt)
+        assertEquals(com.point.core.model.tr("Вопрос прерван — выберите действие ещё раз"), restored.ui.value.message)
+        assertNull(restored.ui.value.frame?.focus)
+        assertEquals(1, restored.ui.value.path.size)
+        assertTrue(!snapshot.saved.last().last().interruptedQuestion)
+    }
+
     @Test fun `NeedsInput surfaces its prompt suggestions, cleared on submit`() = runTest(dispatcher) {
         resolver.result = ActionResult.NeedsInput("Что сделать?", listOf("Опиши", "Переведи"))
         val vm = vm()
