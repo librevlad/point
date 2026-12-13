@@ -347,7 +347,13 @@ class PcPdfTextRealizer(
     override suspend fun perform(input: PointObject, amendment: String?): ActionResult {
         val source = File(input.uri.value)
         val layer = pdf.pagesOf(source)
-            ?: return ActionResult.Failure(tr("Компьютер не смог открыть этот PDF"), recoverable = true)
+            ?: return ActionResult.Failure(
+                pdf.accessFailure(source)?.let { com.point.core.flow.readerFailure(it, input.state.kind) }
+                    ?: tr("Компьютер не смог открыть этот PDF"), recoverable = true,
+            )
+        if (layer.starts.isEmpty()) return ActionResult.Failure(
+            com.point.core.flow.readerFailure(com.point.core.flow.READER_NO_PAGES, input.state.kind), recoverable = true,
+        )
         val text = layer.text
         if (layer.needsReading) {
             return ActionResult.Failure(com.point.core.flow.capabilities.NO_READABLE_PDF_LAYER, recoverable = false)
