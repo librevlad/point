@@ -34,7 +34,7 @@ class RelayRpcClient(
 
         data object Rejected : Asked
 
-        data class Failed(val why: PcUnreachable) : Asked
+        data class Failed(val why: PcUnreachable, val serverMessage: String? = null) : Asked
     }
 
     private val turn = Mutex()
@@ -72,14 +72,23 @@ class RelayRpcClient(
         val mailbox = Mailbox(serverUrl.trimEnd('/'), { me.deviceToken }, connectTimeoutMs)
         mailbox.drain(me.deviceId)
 
-        when (mailbox.post(pc.deviceId, letter)) {
+        var posted = mailbox.postResult(pc.deviceId, letter)
+        posted.retryAfterSeconds?.let { seconds ->
+            reportStage(com.point.core.model.tr("Сервер Point занят — повтор через {0} с", seconds))
+            delay(seconds * 1000)
+            coroutineContext.ensureActive()
+            posted = mailbox.postResult(pc.deviceId, letter)
+        }
+        when (posted.code) {
             200 -> Unit
             401, 403 -> return@withContext Asked.Rejected
 
             404 -> return@withContext Asked.Failed(PcUnreachable.NOT_IN_CIRCLE)
-            413, 507 -> return@withContext Asked.Failed(PcUnreachable.TOO_BIG)
-
-            else -> return@withContext Asked.Failed(PcUnreachable.SERVER_SILENT)
+            413 -> return@withContext Asked.Failed(PcUnreachable.TOO_BIG, posted.message)
+            507 -> return@withContext Asked.Failed(PcUnreachable.SERVER_FULL, posted.message)
+            503 -> return@withContext Asked.Failed(PcUnreachable.SERVER_BUSY, posted.message)
+            Mailbox.NETWORK -> return@withContext Asked.Failed(PcUnreachable.SERVER_SILENT)
+            else -> return@withContext Asked.Failed(PcUnreachable.SERVER_REFUSED, posted.message)
         }
 
         val deadline = System.nanoTime() + waitSeconds * 1_000_000_000L
