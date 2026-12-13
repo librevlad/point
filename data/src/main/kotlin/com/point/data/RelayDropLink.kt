@@ -46,7 +46,9 @@ class RelayDropLink(
                 return@withContext DropOutcome.Refused(com.point.core.flow.tooHeavyForLink(file.length()))
             }
 
-            runCatching {
+            for (attempt in 0..1) {
+                var retryAfter: Long? = null
+                val result = runCatching {
                 val c = (URL("$base/d").openConnection() as HttpsURLConnection).apply {
                     requestMethod = "POST"
                     doOutput = true
@@ -66,6 +68,7 @@ class RelayDropLink(
                 } else {
                     runCatching { c.errorStream?.readBytes()?.decodeToString()?.trim() }.getOrNull().orEmpty()
                 }
+                retryAfter = com.point.core.flow.relayBusyRetrySeconds(code, answer, c.getHeaderField("Retry-After"))
                 c.disconnect()
                 when {
                     code !in 200..299 -> DropOutcome.Refused(com.point.core.flow.serverRefusedDrop(answer))
@@ -75,7 +78,16 @@ class RelayDropLink(
 
                 // Сорвалось по дороге — это видно по чужому отказу и не больше (#1237):
                 // сеть телефон подтвердил живой, значит утверждать про неё нечего.
-            }.getOrElse { DropOutcome.Refused(com.point.core.flow.CONNECTION_LOST_TEXT) }
+                }.getOrElse { DropOutcome.Refused(com.point.core.flow.CONNECTION_LOST_TEXT) }
+                val seconds = retryAfter
+                if (attempt == 0 && seconds != null) {
+                    com.point.core.flow.reportStage(com.point.core.model.tr("Сервер Point занят — повтор через {0} с", seconds))
+                    kotlinx.coroutines.delay(seconds * 1000)
+                } else {
+                    return@withContext result
+                }
+            }
+            error("unreachable retry loop")
         }
 
     private companion object {
