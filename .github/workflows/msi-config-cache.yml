@@ -1,0 +1,41 @@
+name: MSI configuration cache
+on:
+  pull_request:
+    branches: [ main ]
+    paths:
+      - 'desktop/build.gradle.kts'
+      - 'desktop/msi/**'
+      - '.github/workflows/msi-config-cache.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: msi-cache-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Package MSI with configuration cache and run close action
+        shell: pwsh
+        run: |
+          ./gradlew.bat :desktop:packageMsi --rerun --configuration-cache --configuration-cache-problems=fail --no-daemon --console=plain --stacktrace 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/msi-first.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path "$env:RUNNER_TEMP/msi-first.log" -SimpleMatch 'Point MSI close action installed:')) { throw 'MSI patch action did not execute' }
+      - name: Reuse configuration cache and run the MSI action again
+        shell: pwsh
+        run: |
+          ./gradlew.bat :desktop:packageMsi --rerun --configuration-cache --configuration-cache-problems=fail --no-daemon --console=plain --stacktrace 2>&1 | Tee-Object -FilePath "$env:RUNNER_TEMP/msi-second.log"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (-not (Select-String -Path "$env:RUNNER_TEMP/msi-second.log" -SimpleMatch 'Reusing configuration cache.')) { throw 'Configuration cache not reused' }
+          if (-not (Select-String -Path "$env:RUNNER_TEMP/msi-second.log" -SimpleMatch 'Point MSI close action installed:')) { throw 'MSI patch action did not execute on cache reuse' }
