@@ -62,5 +62,15 @@ fun relayRefusalMessage(body:String):String? {
     return raw.takeIf{it.length<=1000&&!it.startsWith("<")}
 }
 
+/** Only the relay's explicit pre-acceptance busy response permits a POST retry. */
+fun relayBusyRetrySeconds(code: Int, body: String, retryAfter: String?): Long? {
+    if (code != 503 || body.length > 16_384) return null
+    val error = runCatching {
+        val json = org.json.JSONObject(body)
+        (json.optJSONObject("detail") ?: json).optString("error")
+    }.getOrNull()
+    return if (error == "busy") retryAfter?.trim()?.toLongOrNull()?.takeIf { it in 0..60 } else null
+}
+
 /** Файла, за которым пришли, на устройстве больше нет. */
 val NO_FILE_FOR_LINK: String get() = tr("Файла больше нет на этом устройстве")
