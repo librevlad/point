@@ -34,6 +34,9 @@ fun interface PdfText {
      * никого негодным и не объявляет.
      */
     fun trouble(file: File): String? = null
+
+    /** Known cause of a failed operation, not a judgement that the file is broken. */
+    fun accessFailure(file: File): String? = null
 }
 
 class PdfBoxText internal constructor(
@@ -79,6 +82,16 @@ class PdfBoxText internal constructor(
      *   документ тоже не зовёт повреждённым: его ридер отвечает отказом доступа;
      * - пропавший файл и нехватка памяти.
      */
+    override fun accessFailure(file: File): String? = try {
+        org.apache.pdfbox.pdmodel.PDDocument.load(file).use { document ->
+            if (document.numberOfPages == 0) com.point.core.flow.READER_NO_PAGES else null
+        }
+    } catch (locked: org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException) {
+        com.point.core.flow.READER_PASSWORD_REQUIRED
+    } catch (attempt: Exception) {
+        null
+    }
+
     override fun trouble(file: File): String? {
         if (!file.isFile) return null
         val opened = try {
