@@ -45,12 +45,18 @@ data class Bubble(
  * Пока идёт исследование ([settling]: на экране видно «Распознаю текст…»), список явно ещё
  * не окончательный, и показанное действие поднимается своим знанием (#1044): «Скан» стоит на
  * первом экране на обычном месте, а через 30–90 с чтение говорит, что это лист бумаги, —
- * прежде он так и оставался девятым, за «Показать ещё». Знание, пришедшее после того, как
- * исследование кончилось, порядок больше не трогает.
+ * прежде он так и оставался девятым, за «Показать ещё». После исследования только действие с явно улучшенным приоритетом
+ * занимает место по свежему ранжированию, как новое; остальные не обгоняют друг друга.
  */
-fun keepShownOrder(shown: List<Bubble>, fresh: List<Bubble>, settling: Boolean = false): List<Bubble> {
+fun keepShownOrder(
+    shown: List<Bubble>,
+    fresh: List<Bubble>,
+    settling: Boolean = false,
+    promoted: Set<CapabilityId> = emptySet(),
+): List<Bubble> {
     if (shown.isEmpty() || settling) return fresh
-    val seen = shown.withIndex().associate { (i, b) -> b.capabilityId to i }
+    val seen = shown.withIndex().filter { it.value.capabilityId !in promoted }
+        .associate { (i, b) -> b.capabilityId to i }
 
     // Место новичка — там, где ранжированный список упирается в уже показанное.
     val place = IntArray(fresh.size)
