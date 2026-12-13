@@ -40,6 +40,7 @@ class RelayPollerTest {
         var waiting: ByteArray? = letter
         var acked = false
         var posted = 0
+        val getQueries = mutableListOf<String?>()
 
         fun base(): String = "http://127.0.0.1:" + server.address.port
 
@@ -53,6 +54,7 @@ class RelayPollerTest {
 
         private fun handle(ex: HttpExchange) {
             ex.requestBody.readBytes()
+            if (ex.requestMethod == "GET") getQueries += ex.requestURI.rawQuery
             val letter = waiting
             when {
                 ex.requestURI.path.endsWith("/ack") -> {
@@ -129,6 +131,11 @@ class RelayPollerTest {
             poller(box) { }.once()
 
             assertEquals("объект пропал вместе с падением", listOf("чек.txt"), received)
+            assertEquals(
+                "A retained letter must not wait for a new arrival",
+                listOf("wait=20", null),
+                box.getQueries,
+            )
         } finally {
             box.stop()
         }
