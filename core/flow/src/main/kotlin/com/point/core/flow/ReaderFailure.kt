@@ -18,6 +18,7 @@ import com.point.core.model.tr
 fun readerFailure(reason: String?, kind: ObjectKind): String = when (troubleOf(reason)) {
     ReaderTrouble.BROKEN -> brokenFile(kind)
     ReaderTrouble.NO_PAGES -> EMPTY_DOCUMENT
+    ReaderTrouble.PASSWORD -> READ_PASSWORD_REQUIRED
     ReaderTrouble.TOO_SLOW -> READ_TOO_SLOW
     ReaderTrouble.TOO_BIG -> READ_TOO_BIG
     ReaderTrouble.NOT_NOW -> READ_NOT_NOW
@@ -45,6 +46,8 @@ val READ_NOT_NOW: String get() = tr("Прочитать сейчас не выш
  * [readerFailure] — сам этот текст наружу не выходит.
  */
 const val READER_NO_PAGES = "pdf has no pages"
+const val READER_PASSWORD_REQUIRED = "pdf password required"
+val READ_PASSWORD_REQUIRED: String get() = tr("PDF защищён паролем — откройте документ с паролем")
 
 /**
  * Технический сигнал ридера: байты не разобрались в снимок (#1258).
@@ -83,14 +86,14 @@ fun readerFailureIsFatal(reason: String?): Boolean = when (troubleOf(reason)) {
 fun saidFailureIsFatal(said: String?): Boolean =
     !said.isNullOrBlank() && said !in ONLY_ABOUT_THE_ATTEMPT
 
-private val ONLY_ABOUT_THE_ATTEMPT = setOf(READ_NOT_NOW, READ_TOO_SLOW, READ_TOO_BIG)
+private val ONLY_ABOUT_THE_ATTEMPT = setOf(READ_NOT_NOW, READ_TOO_SLOW, READ_TOO_BIG, READ_PASSWORD_REQUIRED)
 
 /**
  * Что именно случилось при чтении — один разбор сигнала на оба ответа (#1258): и на слова
  * человеку, и на вопрос «дело в самом объекте?». Пока разборов было два, один и тот же
  * сигнал получал «файл повреждён» от первого и «это не про объект» от второго.
  */
-private enum class ReaderTrouble { BROKEN, NO_PAGES, TOO_SLOW, TOO_BIG, NOT_NOW }
+private enum class ReaderTrouble { BROKEN, NO_PAGES, PASSWORD, TOO_SLOW, TOO_BIG, NOT_NOW }
 
 private fun troubleOf(reason: String?): ReaderTrouble {
 
@@ -99,6 +102,7 @@ private fun troubleOf(reason: String?): ReaderTrouble {
     // неразобранные байты, называет это [READER_NOT_DECODED] (#1258).
     val said = reason.orEmpty().lowercase()
     return when {
+        READER_PASSWORD_REQUIRED in said -> ReaderTrouble.PASSWORD
         NO_PAGES.any { it in said } -> ReaderTrouble.NO_PAGES
         NOT_AN_IMAGE.any { it in said } -> ReaderTrouble.BROKEN
         TOO_SLOW.any { it in said } -> ReaderTrouble.TOO_SLOW
