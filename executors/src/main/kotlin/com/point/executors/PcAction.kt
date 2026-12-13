@@ -157,7 +157,7 @@ class PcRealizer @Inject constructor(
             is PcSendOutcome.Rejected -> ActionResult.Failure(PC_DEVICE_REVOKED, recoverable = true)
 
             is PcSendOutcome.Unreachable ->
-                ActionResult.Failure(pcUnreachableText(outcome.why), recoverable = true)
+                ActionResult.Failure(outcome.serverMessage ?: pcUnreachableText(outcome.why), recoverable = true)
         }
     }
 }
