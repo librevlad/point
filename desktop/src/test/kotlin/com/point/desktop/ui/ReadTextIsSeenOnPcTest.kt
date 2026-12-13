@@ -1,5 +1,6 @@
 package com.point.desktop.ui
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.point.core.flow.OoxmlOfficeTextExtractor
@@ -90,6 +91,58 @@ class ReadTextIsSeenOnPcTest {
         show(extractText())
 
         compose.onNodeWithText(com.point.core.ui.kindLabel(com.point.core.model.ObjectKind.TEXT)).assertExists()
+    }
+
+    @Test
+    fun `unread text PDF shows search prerequisite and then offers page search`() {
+        val file = temp.newFile("synthetic.pdf")
+        org.apache.pdfbox.pdmodel.PDDocument().use { doc ->
+            listOf("Invoice for repair works", "Total amount 4512").forEach { text ->
+                val page = org.apache.pdfbox.pdmodel.PDPage()
+                doc.addPage(page)
+                org.apache.pdfbox.pdmodel.PDPageContentStream(doc, page).use { out ->
+                    out.beginText()
+                    out.setFont(org.apache.pdfbox.pdmodel.font.PDType1Font.HELVETICA, 12f)
+                    out.newLineAtOffset(50f, 700f)
+                    out.showText(text)
+                    out.endText()
+                }
+            }
+            doc.save(file)
+        }
+        val find = com.point.core.flow.FindCapability()
+        val extract = com.point.core.flow.capabilities.PdfCapability()
+        val resolver = DesktopResolver(setOf(
+            com.point.desktop.PcPdfTextRealizer(com.point.desktop.PdfBoxText()),
+            com.point.core.flow.FindRealizer(),
+        ))
+        val pdfState = DesktopState(DesktopRegistry(setOf(find, extract), resolver::canRun), resolver, clipboard = {})
+        val item = Inbox(temp.newFolder("pdf-inbox")).addFile(file.absolutePath)
+        pdfState.onReceived(item, ObjectSource.LOCAL)
+        val hint = pdfState.hintsFor(item).single()
+        compose.mainClock.autoAdvance = false
+        compose.setContent {
+            val items = pdfState.items.collectAsState().value
+            PointDesktopTheme { ObjectPane(state = pdfState, item = items.single()) }
+        }
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.onNodeWithText("${hint.title} · ${hint.missing}").assertExists()
+
+        pdfState.runRemoteActionNow(extract.id.value, item)
+        val read = pdfState.items.value.single()
+        assertTrue(read.obj.state.has(Feature.HAS_TEXT))
+        assertTrue(pdfState.hintsFor(read).isEmpty())
+        assertTrue(pdfState.actionsFor(read).any { it.bubble?.capabilityId == find.id })
+        compose.mainClock.advanceTimeByFrame()
+        compose.waitForIdle()
+        compose.onNodeWithText("${hint.title} · ${hint.missing}").assertDoesNotExist()
+        compose.onNodeWithText(find.label(read.obj.state)).assertExists()
+
+        val result = kotlinx.coroutines.runBlocking { com.point.core.flow.FindRealizer().perform(read.obj, "4512") }
+        assertTrue(result is com.point.core.model.ActionResult.Done)
+        org.junit.Assert.assertEquals(com.point.core.flow.foundInDocumentLabel(1, listOf(2)),
+            (result as com.point.core.model.ActionResult.Done).message)
     }
 
     private companion object {
