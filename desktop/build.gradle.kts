@@ -167,17 +167,20 @@ tasks.register<JavaExec>("fontSample") {
  * откладывает удаление занятых jar до перезагрузки, и после неё Point не запускается. Как и
  * почему правится готовый MSI — в самом скрипте.
  */
-val closePointScript = project.file("msi/close-point-before-upgrade.ps1")
-
 tasks.matching { it.name == "packageMsi" || it.name == "packageReleaseMsi" }.configureEach {
-    inputs.file(closePointScript)
+    // Capture a plain File in the task action, never the Kotlin build script instance.
+    val script = project.layout.projectDirectory.file("msi/close-point-before-upgrade.ps1").asFile
+    inputs.file(script)
     doLast {
-        outputs.files.asFileTree.matching { include("**/*.msi") }.forEach { msi ->
+        val packages = outputs.files.asFileTree.matching { include("**/*.msi") }.files
+        check(packages.isNotEmpty()) { "No MSI output to patch (#1408)" }
+        packages.forEach { msi ->
             val run = ProcessBuilder(
                 "powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
-                "-File", closePointScript.absolutePath, "-Msi", msi.absolutePath,
+                "-File", script.absolutePath, "-Msi", msi.absolutePath,
             ).inheritIO().start()
             check(run.waitFor() == 0) { "Не удалось научить ${msi.name} закрывать Point (#1408)" }
+            logger.lifecycle("Point MSI close action installed: ${msi.name}")
         }
     }
 }
