@@ -84,7 +84,19 @@ class DesktopRegistry(
 
     override fun all(): Collection<Capability> = capabilities
 
-    override fun latentBubblesFor(state: ObjectState): List<LatentBubble> = emptyList()
+    override fun latentBubblesFor(state: ObjectState): List<LatentBubble> =
+        latentBubblesFor(com.point.core.flow.GraphState(placeholder(state)))
+
+    override fun latentBubblesFor(graph: com.point.core.flow.GraphState): List<LatentBubble> {
+        val state = graph.state
+        val find = capabilities.firstOrNull { it.id == com.point.core.flow.FindCapability.ID } ?: return emptyList()
+        if (graph.unusableReason() != null || find.accepts(graph)) return emptyList()
+        val missing = find.missing(state) ?: return emptyList()
+        val prerequisite = if (state.has(com.point.core.model.Feature.IS_IMAGE_PDF))
+            com.point.core.flow.ReadDocumentCapability.ID else com.point.core.flow.capabilities.PdfCapability.ID
+        if (bubblesFor(graph).none { it.capabilityId == prerequisite }) return emptyList()
+        return listOf(LatentBubble(find.icon, find.label(state), missing))
+    }
 
     override fun byId(id: CapabilityId): Capability = capabilities.first { it.id == id }
 }
