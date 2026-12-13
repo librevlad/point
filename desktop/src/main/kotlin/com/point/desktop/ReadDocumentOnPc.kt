@@ -60,7 +60,8 @@ class PcPdfRasterizer(private val dpi: Float = PAGE_DPI) : PdfRasterizer {
             ?: error(tr("Файла документа нет на диске"))
         val dir = Files.createTempDirectory("pages-").toFile().apply { deleteOnExit() }
         var drawn = emptyList<Int>()
-        val total = org.apache.pdfbox.pdmodel.PDDocument.load(source).use { document ->
+        val total = try { org.apache.pdfbox.pdmodel.PDDocument.load(source).use { document ->
+            if (document.numberOfPages == 0) error(com.point.core.flow.READER_NO_PAGES)
             val renderer = org.apache.pdfbox.rendering.PDFRenderer(document)
             drawn = pagesToDraw(except, document.numberOfPages)
             for (number in drawn) {
@@ -70,6 +71,12 @@ class PcPdfRasterizer(private val dpi: Float = PAGE_DPI) : PdfRasterizer {
                 javax.imageio.ImageIO.write(renderer.renderImageWithDPI(number - 1, dpi), "png", page)
             }
             document.numberOfPages
+        } } catch (locked: org.apache.pdfbox.pdmodel.encryption.InvalidPasswordException) {
+            dir.deleteRecursively()
+            error(com.point.core.flow.READER_PASSWORD_REQUIRED)
+        } catch (failure: Exception) {
+            dir.deleteRecursively()
+            throw failure
         }
         return RasterizedPages(ScratchRef(dir.absolutePath), total, numbers = drawn)
     }

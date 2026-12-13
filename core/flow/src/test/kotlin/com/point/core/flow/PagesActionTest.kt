@@ -50,6 +50,7 @@ class PagesActionTest {
 
         assertTrue(result is ActionResult.Failure)
         assertTrue((result as ActionResult.Failure).recoverable)
+        assertEquals(readerFailure(READER_NO_PAGES, ObjectKind.PDF), result.reason)
     }
 
     /**
@@ -63,6 +64,14 @@ class PagesActionTest {
         assertTrue(result is ActionResult.Failure)
         assertEquals("В документе нет ни одной страницы", (result as ActionResult.Failure).reason)
         assertTrue(result.recoverable)
+    }
+
+    @Test
+    fun `protected document reports password without declaring damage`() = runTest {
+        val result = PagesRealizer(rasterizerFailing(READER_PASSWORD_REQUIRED)).perform(pdf, null)
+        assertEquals(READ_PASSWORD_REQUIRED, (result as ActionResult.Failure).reason)
+        assertTrue(!readerFailureIsFatal(READER_PASSWORD_REQUIRED))
+        assertTrue(!saidFailureIsFatal(result.reason))
     }
 
     @Test

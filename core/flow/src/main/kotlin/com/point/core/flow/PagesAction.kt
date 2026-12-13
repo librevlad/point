@@ -32,10 +32,11 @@ class PagesRealizer(
         withContext(Dispatchers.IO) {
             runCatching {
                 reportStage(tr("Разбираю PDF на страницы"))
-                val dir = rasterizer.rasterize(input).dir
+                val rasterized = rasterizer.rasterize(input)
+                val dir = rasterized.dir
                 val count = File(dir.value).walkTopDown().count { it.isFile }
                 if (count == 0) {
-                    ActionResult.Failure(NOT_SPLIT, recoverable = true)
+                    ActionResult.Failure(if (rasterized.total == 0) readerFailure(READER_NO_PAGES, input.state.kind) else NOT_SPLIT, recoverable = true)
                 } else {
                     ActionResult.Success(
                         ResultObject(
@@ -55,7 +56,8 @@ class PagesRealizer(
      * исключения человеку не показывается.
      */
     private fun refusal(input: PointObject, reason: String?): String =
-        if (READER_NO_PAGES in reason.orEmpty()) readerFailure(reason, input.state.kind) else NOT_SPLIT
+        if (READER_NO_PAGES in reason.orEmpty() || READER_PASSWORD_REQUIRED in reason.orEmpty())
+            readerFailure(reason, input.state.kind) else NOT_SPLIT
 
     private companion object {
         val NOT_SPLIT: String get() = tr("Не удалось разобрать PDF на страницы")
