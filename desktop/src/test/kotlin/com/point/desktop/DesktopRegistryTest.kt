@@ -28,6 +28,18 @@ class DesktopRegistryTest {
         )
     }
 
+    @Test
+    fun `PDF search hints only when a reading action is offered`() {
+        val find = com.point.core.flow.FindCapability()
+        val read = Declared(com.point.core.flow.capabilities.PdfCapability.ID.value, 1, emptySet())
+        val state = ObjectState(ObjectKind.PDF)
+        val both = DesktopRegistry(setOf(find, read))
+        assertEquals(listOf(find.missing(state)), both.latentBubblesFor(state).map { it.missing })
+        assertEquals(emptyList<String>(), DesktopRegistry(setOf(find)).latentBubblesFor(state).map { it.missing })
+        val known = ObjectState(ObjectKind.PDF, setOf(com.point.core.model.Feature.HAS_TEXT))
+        assertEquals(emptyList<String>(), both.latentBubblesFor(known).map { it.missing })
+    }
+
     // ---- Этап 6: Intent участвует и в desktop-ранжировании (ADR-0001 §14) ----
 
     private class Declared(
