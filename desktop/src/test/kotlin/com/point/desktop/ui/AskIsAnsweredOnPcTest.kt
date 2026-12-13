@@ -5,6 +5,11 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
+import com.point.desktop.FileJournalStore
+import com.point.desktop.StepOutcome
+import java.io.File
+import org.junit.Assert.assertTrue
 import com.point.core.flow.Capability
 import com.point.core.flow.CapabilityMeta
 import com.point.core.flow.Realizer
@@ -42,18 +47,18 @@ class AskIsAnsweredOnPcTest {
     private val heard: MutableList<String?> = Collections.synchronizedList(mutableListOf())
 
     private val asks = object : Realizer {
-        override val capabilityId = CapabilityId("ask")
+        override val capabilityId = com.point.core.flow.FindCapability.ID
         override suspend fun perform(input: PointObject, amendment: String?): ActionResult {
             heard += amendment
             return if (amendment == null) ActionResult.NeedsInput(prompt) else ActionResult.Done(amendment)
         }
     }
 
-    private val state = DesktopState(
+    private fun newState(journal: FileJournalStore? = null) = DesktopState(
         registry = DesktopRegistry(
             setOf(
                 object : Capability {
-                    override val id = CapabilityId("ask")
+                    override val id = com.point.core.flow.FindCapability.ID
                     override val icon = "find"
                     override val meta = CapabilityMeta()
                     override fun label(state: ObjectState) = "Найти"
@@ -66,7 +71,11 @@ class AskIsAnsweredOnPcTest {
             override fun realizerFor(capabilityId: CapabilityId): Realizer = asks
         },
         clipboard = { },
+        journalStore = journal,
     )
+
+    private val journal by lazy { FileJournalStore(File(temp.root, "journal.txt")) }
+    private val state by lazy { newState(journal) }
 
     /** Работа окна идёт настоящими потоками: ждём события, а не срока. */
     private fun waitFor(what: () -> Boolean) {
@@ -110,6 +119,37 @@ class AskIsAnsweredOnPcTest {
     }
 
     @Test
+    fun `search rejects punctuation and empty answers in rendered panel`() {
+        show(asked())
+        val input = compose.onNode(hasSetTextAction())
+        for (invalid in listOf("", "—", "...")) {
+            input.performTextReplacement(invalid)
+            compose.onNodeWithText(tr("Готово")).performClick()
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            compose.onNodeWithText(prompt).assertExists()
+            if (invalid.isNotEmpty()) compose.onNodeWithText(tr("В запросе нет букв или цифр")).assertExists()
+            assertEquals(listOf<String?>(null), heard.toList())
+        }
+        input.performTextReplacement("4512")
+        compose.onNodeWithText(tr("Готово")).performClick()
+        waitFor { heard.size == 2 }
+        assertEquals(listOf(null, "4512"), heard.toList())
+    }
+
+    @Test
+    fun `abandoned rendered question is reconciled by new desktop state from disk`() {
+        show(asked())
+        compose.onNodeWithText(prompt).assertExists()
+        waitFor { journal.load().singleOrNull()?.steps?.lastOrNull()?.outcome == StepOutcome.AWAITING }
+        assertEquals(StepOutcome.AWAITING, journal.load().single().steps.last().outcome)
+        val reopened = newState(journal)
+        assertNull(reopened.inputAsk.value)
+        assertEquals(StepOutcome.FAILED, reopened.journal.value.single().steps.last().outcome)
+        assertEquals(StepOutcome.FAILED, journal.load().single().steps.last().outcome)
+    }
+
+    @Test
     fun `«Отмена» снимает вопрос и ничего не запускает`() {
         show(asked())
 
@@ -119,6 +159,7 @@ class AskIsAnsweredOnPcTest {
 
         assertNull(state.inputAsk.value)
         assertEquals(listOf<String?>(null), heard.toList())
+        assertEquals(StepOutcome.FAILED, journal.load().single().steps.last().outcome)
         compose.onNodeWithText(prompt).assertDoesNotExist()
     }
 }
