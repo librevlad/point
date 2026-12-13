@@ -64,6 +64,7 @@ internal fun ObjectPane(
     // Разделы действий — те же, что на телефоне (#879): найденное значение со своими
     // продолжениями, понимание вещи, новое из неё, сама вещь дальше.
     val actions = state.actionsFor(item)
+    val hints = state.hintsFor(item)
     val sections = com.point.core.ui.actionSections(
         actions,
         { it.bubble },
@@ -129,6 +130,7 @@ internal fun ObjectPane(
                             ask?.let { AskPanel(it, state::answerInput, state::dismissInput) }
                             ActionSections(state, item, values, actions, sharedReason, atTop = ask == null)
                             ActionSections(state, item, rest, actions, sharedReason, atTop = values.isEmpty() && ask == null)
+                            hints.forEach { Text("${it.title} · ${it.missing}", style = PointType.note) }
                         }
                         if (hasContent) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -153,6 +155,7 @@ internal fun ObjectPane(
                             ) { content() }
                         }
                         ActionSections(state, item, rest, actions, sharedReason, atTop = values.isEmpty() && !hasContent && ask == null)
+                        hints.forEach { Text("${it.title} · ${it.missing}", style = PointType.note) }
                     }
                     entry?.let { History(it, verdict.headline, now, zone) }
                 }
