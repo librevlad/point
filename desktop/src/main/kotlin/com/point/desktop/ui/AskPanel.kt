@@ -52,7 +52,11 @@ internal fun AskPanel(ask: DesktopState.InputAsk, onAnswer: (String) -> Unit, on
 
     // Курсор сразу в поле: человек только что нажал действие и ждёт, что можно печатать.
     LaunchedEffect(ask) { runCatching { focus.requestFocus() } }
-    val submit = { if (text.isNotBlank()) onAnswer(text) }
+    var invalid by remember(ask) { mutableStateOf(false) }
+    val submit = {
+        if (ask.accepts(text)) onAnswer(text)
+        else invalid = text.isNotBlank()
+    }
     val shape = RoundedCornerShape(12.dp)
     Column(
         Modifier.fillMaxWidth().glassPanel().padding(horizontal = 16.dp, vertical = 14.dp),
@@ -67,7 +71,7 @@ internal fun AskPanel(ask: DesktopState.InputAsk, onAnswer: (String) -> Unit, on
         }
         BasicTextField(
             value = text,
-            onValueChange = { text = it },
+            onValueChange = { text = it; invalid = false },
             singleLine = true,
             textStyle = PointType.body,
             cursorBrush = SolidColor(PointColors.violet),
@@ -85,6 +89,7 @@ internal fun AskPanel(ask: DesktopState.InputAsk, onAnswer: (String) -> Unit, on
                 .border(1.dp, Color.White.copy(alpha = 0.1f), shape)
                 .padding(horizontal = 14.dp, vertical = 10.dp),
         )
+        if (invalid) Text(tr("В запросе нет букв или цифр"), style = PointType.note)
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
