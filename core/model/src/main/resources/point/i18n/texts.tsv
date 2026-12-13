@@ -1470,3 +1470,8 @@ Whisper слушает по ключу Groq	Whisper слухає за ключе
 В запросе нет букв или цифр	У запиті немає літер або цифр	The query has no letters or digits
 Вопрос отменён	Питання скасовано	Question cancelled
 Нужен ответ на вопрос на устройстве, где запущено действие	Потрібна відповідь на запитання на пристрої, де запущено дію	Answer the question on the device that started the action
+На сервере Point нет места — попробуйте позже.	На сервері Point немає місця — спробуйте пізніше.	Point server is out of space. Try again later.
+Сервер Point занят — попробуйте позже.	Сервер Point зайнятий — спробуйте пізніше.	Point server is busy. Try again later.
+Сервер Point отказал — попробуйте ещё раз.	Сервер Point відхилив запит — спробуйте ще раз.	Point server refused the request. Try again.
+Ответ телефону не доставлен: {0}	Відповідь телефону не доставлено: {0}	Reply not delivered to phone: {0}
+Сервер Point занят — повтор через {0} с	Сервер Point зайнятий — повтор через {0} с	Point server is busy. Retrying in {0} s.
