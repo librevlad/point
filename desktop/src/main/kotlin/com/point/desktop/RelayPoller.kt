@@ -92,7 +92,10 @@ class RelayPoller(
 
         // Сначала на диск, потом подтверждение. Пока письмо не сохранено, сервер его не
         // отпускает; сохранённое подтверждается сразу — второй раз его не привезут (#680).
-        val answer = mailbox.take(me.deviceId, WAIT_SECONDS) { letter ->
+        // A kept letter is already ready for local processing. Do not make it wait
+        // for an unrelated new arrival; a non-waiting request still supplies server time.
+        val hasKept = letters.waiting().isNotEmpty() || letters.exhausted().isNotEmpty()
+        val answer = mailbox.take(me.deviceId, if (hasKept) 0 else WAIT_SECONDS) { letter ->
             letters.keep(letter.id, letter.blob ?: ByteArray(0))
         }
 
