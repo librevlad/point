@@ -65,6 +65,26 @@ class PcPdfTextTest {
         return file
     }
 
+    @Test
+    fun `protected PDF gives the same explicit reason for text and pages`() = runTest {
+        val file = temp.newFile("protected.pdf")
+        PDDocument().use { doc ->
+            doc.addPage(PDPage())
+            val policy = org.apache.pdfbox.pdmodel.encryption.StandardProtectionPolicy(
+                "fixture-owner", "fixture-reader", org.apache.pdfbox.pdmodel.encryption.AccessPermission(),
+            )
+            policy.encryptionKeyLength = 128
+            doc.protect(policy)
+            doc.save(file)
+        }
+        val input = pdfObject(file)
+        val text = PcPdfTextRealizer(PdfBoxText()).perform(input, null) as ActionResult.Failure
+        val pages = com.point.core.flow.PagesRealizer(PcPdfRasterizer()).perform(input, null) as ActionResult.Failure
+        assertEquals(com.point.core.flow.READ_PASSWORD_REQUIRED, text.reason)
+        assertEquals(text.reason, pages.reason)
+        assertEquals(null, PdfBoxText().trouble(file))
+    }
+
     private fun pdfWithoutText(): File {
         val file = temp.newFile("скан.pdf")
         PDDocument().use { doc ->
