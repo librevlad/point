@@ -66,6 +66,23 @@ class BubbleOrderTest {
         assertEquals(listOf("excel", "understand", "open"), order(keepShownOrder(shown, fresh)))
     }
 
+    @Test
+    fun `late knowledge promotes only the action whose priority improved`() {
+        val shown = listOf(bubble("share"), bubble("enhance"), bubble("scan"), bubble("ai"))
+        val fresh = listOf(bubble("scan"), bubble("enhance"), bubble("share"), bubble("ai"))
+        assertEquals(
+            listOf("share", "scan", "enhance", "ai"),
+            order(keepShownOrder(shown, fresh, promoted = setOf(CapabilityId("scan")))),
+        )
+        // No explicitly improved priority: existing order remains stable.
+        assertEquals(order(shown), order(keepShownOrder(shown, fresh)))
+        val first = listOf(bubble("scan"), bubble("share"), bubble("enhance"), bubble("ai"))
+        assertEquals(
+            listOf("scan", "share", "enhance", "ai"),
+            order(keepShownOrder(shown, first, promoted = setOf(CapabilityId("scan")))),
+        )
+    }
+
     /** #1044: «Скан» был на первом экране девятым; чтение сказало «это лист» — пока оно идёт, он поднимается. */
     @Test
     fun `пока идёт исследование, показанное поднимается своим знанием`() {
