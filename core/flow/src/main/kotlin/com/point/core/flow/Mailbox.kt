@@ -59,14 +59,7 @@ class Mailbox(
                     String(buffer, 0, count)
                 }
             }.getOrNull().orEmpty() else ""
-            val error = runCatching {
-                val json = org.json.JSONObject(body)
-                (json.optJSONObject("detail") ?: json).optString("error")
-            }.getOrNull()
-            // Only an explicit, pre-acceptance busy refusal is safe to retry.
-            val retry = if (code == 503 && error == "busy")
-                c.getHeaderField("Retry-After")?.toLongOrNull()?.takeIf { it in 0..60 }
-            else null
+            val retry = relayBusyRetrySeconds(code, body, c.getHeaderField("Retry-After"))
             PostResult(code, relayRefusalMessage(body), retry)
         } finally {
             c.disconnect()
