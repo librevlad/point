@@ -25,7 +25,7 @@ sealed interface PcSendOutcome {
 
     data object Rejected : PcSendOutcome
 
-    data class Unreachable(val detail: String, val why: PcUnreachable = PcUnreachable.SERVER_SILENT) :
+    data class Unreachable(val detail: String, val why: PcUnreachable = PcUnreachable.SERVER_SILENT, val serverMessage: String? = null) :
         PcSendOutcome
 }
 
@@ -119,6 +119,9 @@ enum class PcUnreachable {
     SERVER_SILENT,
 
     TOO_BIG,
+    SERVER_FULL,
+    SERVER_BUSY,
+    SERVER_REFUSED,
 
     /** Телефон сам знает, что сети нет (#690) — до сервера дело не дошло вообще. */
     NO_NETWORK,
@@ -151,6 +154,9 @@ fun pcUnreachableText(why: PcUnreachable): String = when (why) {
         tr("До сервера Point не дозвониться. Проверьте интернет и попробуйте ещё раз.")
     PcUnreachable.TOO_BIG ->
         tr("Объект больше 50 МБ — столько за раз между устройствами не переслать.")
+    PcUnreachable.SERVER_FULL -> tr("На сервере Point нет места — попробуйте позже.")
+    PcUnreachable.SERVER_BUSY -> tr("Сервер Point занят — попробуйте позже.")
+    PcUnreachable.SERVER_REFUSED -> tr("Сервер Point отказал — попробуйте ещё раз.")
     PcUnreachable.NO_NETWORK -> NO_NETWORK_TEXT
 }
 
