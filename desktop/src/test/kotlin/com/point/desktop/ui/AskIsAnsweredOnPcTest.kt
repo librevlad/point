@@ -9,13 +9,11 @@ import androidx.compose.ui.test.performTextReplacement
 import com.point.desktop.FileJournalStore
 import com.point.desktop.StepOutcome
 import java.io.File
-import org.junit.Assert.assertTrue
 import com.point.core.flow.Capability
 import com.point.core.flow.CapabilityMeta
 import com.point.core.flow.Realizer
 import com.point.core.flow.Resolver
 import com.point.core.model.ActionResult
-import com.point.core.model.CapabilityId
 import com.point.core.model.ObjectState
 import com.point.core.model.PointObject
 import com.point.core.model.tr
@@ -90,7 +88,8 @@ class AskIsAnsweredOnPcTest {
             .addFile(temp.newFile("договір.txt").apply { writeText("Одержувач Іванов") }.absolutePath)
         state.onReceived(item)
         state.onBubble(item, state.bubblesFor(item).single())
-        waitFor { state.inputAsk.value != null }
+        waitFor { state.inputAsk.value != null && journal.load().singleOrNull()?.steps?.lastOrNull()?.outcome == StepOutcome.AWAITING }
+        assertEquals(StepOutcome.AWAITING, journal.load().single().steps.last().outcome)
         return state.items.value.single()
     }
 
