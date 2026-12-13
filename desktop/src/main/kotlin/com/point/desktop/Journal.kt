@@ -61,6 +61,7 @@ data class JournalStep(
      * `null` — шаг ничего из очереди не ждёт: так выглядят все остальные шаги.
      */
     val awaiting: Int? = null,
+    val localQuestion: Boolean = false,
 ) {
 
     /** Совместимость с прежним журналом- галочка достаётся только состоявшемуся шагу. */
@@ -154,10 +155,23 @@ fun stepOf(capabilityId: String, title: String, at: Long, result: ActionResult):
 
     // Вопрос и выбор картинки — ожидание продолжения, а не провал (ADR-0001 §18).
     is ActionResult.NeedsInput ->
-        JournalStep(capabilityId, title, at, StepOutcome.AWAITING, tr("остановилось на вопросе: {0}", result.prompt))
+        JournalStep(capabilityId, title, at, StepOutcome.AWAITING, tr("остановилось на вопросе: {0}", result.prompt), localQuestion = true)
 
     is ActionResult.NeedsImage ->
         JournalStep(capabilityId, title, at, StepOutcome.AWAITING, tr("остановилось на выборе картинки"))
+}
+
+/** A local question cannot survive the process without its InputAsk. Remote waits are untouched. */
+fun closeInterruptedQuestions(entries: List<JournalEntry>): List<JournalEntry> {
+    val prefix = tr("остановилось на вопросе: {0}", "").trimEnd()
+    return entries.map { entry ->
+        entry.copy(steps = entry.steps.map { step ->
+            val legacyQuestion = step.note.startsWith(prefix) || step.note.startsWith("остановилось на вопросе:")
+            if (step.outcome == StepOutcome.AWAITING && step.awaiting == null && (step.localQuestion || legacyQuestion))
+                step.copy(outcome = StepOutcome.FAILED, note = tr("Вопрос отменён"), localQuestion = false)
+            else step
+        })
+    }
 }
 
 /** Шаг ждёт продолжения на другом устройстве: исхода у него пока нет (#1112). */
@@ -232,6 +246,7 @@ fun encodeJournal(entries: List<JournalEntry>): String =
                 put("step.$i.outcome", step.outcome.wire)
                 put("step.$i.note", step.note)
                 step.awaiting?.let { put("step.$i.awaiting", it.toString()) }
+                if (step.localQuestion) put("step.$i.localQuestion", "1")
             }
             entry.meta.forEach { (key, value) ->
                 if (value.length <= JOURNAL_META_VALUE_LIMIT) {
@@ -287,6 +302,7 @@ private fun decodeSteps(meta: Map<String, String>): List<JournalStep> =
                 ?: if (meta["step.$i.ok"] != "0") StepOutcome.DONE else StepOutcome.FAILED,
             note = meta["step.$i.note"].orEmpty(),
             awaiting = meta["step.$i.awaiting"]?.toIntOrNull(),
+            localQuestion = meta["step.$i.localQuestion"] == "1",
         )
     }
 
