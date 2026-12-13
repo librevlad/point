@@ -234,7 +234,7 @@ class RelayPoller(
                 else -> com.point.core.flow.PcUnreachable.SERVER_REFUSED
             })
             log("ответ телефону не доставлен: $why")
-            onLost(tr("Ответ телефону не доставлен: {0}", why))
+            runCatching { onLost(tr("Ответ телефону не доставлен: {0}", why)) }
         }
     }
 
