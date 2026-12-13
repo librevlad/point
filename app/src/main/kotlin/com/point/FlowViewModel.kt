@@ -395,6 +395,10 @@ class FlowViewModel @Inject constructor(
                 )
                 restoreGraph(f)
             }
+            if (frames.lastOrNull()?.interruptedQuestion == true) {
+                _ui.update { it.copy(message = tr("Вопрос прерван — выберите действие ещё раз"), messageOutcome = Outcome.NONE) }
+            }
+            persistJourney()
         }
     }
 
@@ -1432,6 +1436,7 @@ class FlowViewModel @Inject constructor(
             cancelable = true,
         )
         _ui.update { it.copy(inputSuggestions = emptyList(), needsImage = null, needsImageFrom = null) }
+        persistJourney()
         dispatch(bubble, top) { obj -> performed(bubble.capabilityId, obj, text) }
     }
 
@@ -1443,6 +1448,7 @@ class FlowViewModel @Inject constructor(
                 needsImage = null, needsImageFrom = null, busy = null,
             )
         }
+        persistJourney()
     }
 
     /**
@@ -2850,6 +2856,7 @@ class FlowViewModel @Inject constructor(
             is ActionResult.NeedsInput -> {
                 pendingBubble = bubble
                 _ui.update { it.copy(busy = null, busyStage = null, inputPrompt = result.prompt, inputSuggestions = result.suggestions) }
+                persistJourney()
             }
             is ActionResult.NeedsImage -> {
 
@@ -3248,6 +3255,7 @@ class FlowViewModel @Inject constructor(
                 relations = f.relations,
                 focusRegion = focusWire[com.point.core.flow.META_FOCUS_REGION],
                 focusIds = focusWire[com.point.core.flow.META_FOCUS_IDS],
+                interruptedQuestion = f === stack.lastOrNull() && _ui.value.inputPrompt != null && pendingBubble != null,
             )
         }
         viewModelScope.launch { runCatching { flowSnapshot.save(frames) } }
