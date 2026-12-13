@@ -50,7 +50,7 @@ class PagesActionTest {
 
         assertTrue(result is ActionResult.Failure)
         assertTrue((result as ActionResult.Failure).recoverable)
-        assertEquals("В документе нет ни одной страницы", result.reason)
+        assertEquals(readerFailure(READER_NO_PAGES, ObjectKind.PDF), result.reason)
     }
 
     /**
