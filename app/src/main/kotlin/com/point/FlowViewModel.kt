@@ -3600,7 +3600,7 @@ class FlowViewModel @Inject constructor(
         val graphChanged = newFound != frame.found || newRelations != frame.relations
         if (!objChanged && !graphChanged && update.running == frame.enriching && newFailed == frame.failed) return
 
-        val newGraph = if (objChanged) {
+        val newGraph = if (objChanged || graphChanged) {
             graphOf(
                 frame.copy(found = newFound, relations = newRelations, enriching = update.running),
                 enriched,
@@ -3609,9 +3609,19 @@ class FlowViewModel @Inject constructor(
             null
         }
         val newBubbles = if (newGraph != null) {
+            val fresh = registry.bubblesFor(newGraph)
+            val promoted = if (newState != frame.obj.state) fresh.mapNotNull { bubble ->
+                val id = bubble.capabilityId
+                val improved = runCatching {
+                    val cap = registry.byId(id)
+                    cap.priority(newState) < cap.priority(frame.obj.state)
+                }.getOrDefault(false)
+                id.takeIf { improved }
+            }.toSet() else emptySet()
             com.point.core.model.keepShownOrder(
                 frame.bubbles,
-                registry.bubblesFor(newGraph),
+                fresh,
+                promoted = promoted,
                 // Знание, добытое, пока шло исследование, — в том числе последнее, с которым
                 // оно кончается, — ещё может поднять показанное действие.
                 settling = frame.enriching.isNotEmpty(),
