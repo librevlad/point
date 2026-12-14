@@ -54,6 +54,16 @@ jobs:
       - name: Build + unit tests (canonical gate)
         run: ./gradlew test assembleDebug --no-daemon --stacktrace
 
+      # Private PR builds are reproducible acceptance candidates, never release packages.
+      - name: Upload debug APK for emulator acceptance
+        if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: point-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 2
+
   # Сервер аккаунтов (#471) — Python, поэтому отдельной задачей: тянуть его в gradle-ворота
   # значило бы поставить Android-сборку в зависимость от pip. Тесты идут без сети и без
   # боевого сервера — вход по Google подменяется фейком того же шва.
