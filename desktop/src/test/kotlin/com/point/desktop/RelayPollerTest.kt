@@ -33,13 +33,14 @@ class RelayPollerTest {
     private val received = mutableListOf<String>()
     private lateinit var lettersDir: File
 
-    private class Box(letter: ByteArray) {
+    private class Box(letter: ByteArray, private val emptyLongPollMs: Long = 0) {
         val server: HttpServer = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
         val letterId = "00000000000000000001-aa"
 
         var waiting: ByteArray? = letter
         var acked = false
         var posted = 0
+        val getQueries = mutableListOf<String?>()
 
         fun base(): String = "http://127.0.0.1:" + server.address.port
 
@@ -53,6 +54,7 @@ class RelayPollerTest {
 
         private fun handle(ex: HttpExchange) {
             ex.requestBody.readBytes()
+            if (ex.requestMethod == "GET") getQueries += ex.requestURI.rawQuery
             val letter = waiting
             when {
                 ex.requestURI.path.endsWith("/ack") -> {
@@ -65,7 +67,10 @@ class RelayPollerTest {
                     posted++
                     ex.sendResponseHeaders(200, -1)
                 }
-                letter == null -> ex.sendResponseHeaders(204, -1)
+                letter == null -> {
+                    if (ex.requestURI.rawQuery == "wait=20" && emptyLongPollMs > 0) Thread.sleep(emptyLongPollMs)
+                    ex.sendResponseHeaders(204, -1)
+                }
                 else -> {
                     ex.responseHeaders.add("X-Blob-Id", letterId)
                     ex.sendResponseHeaders(200, letter.size.toLong())
@@ -129,6 +134,41 @@ class RelayPollerTest {
             poller(box) { }.once()
 
             assertEquals("объект пропал вместе с падением", listOf("чек.txt"), received)
+            assertEquals(
+                "A retained letter must not wait for a new arrival",
+                listOf("wait=20", null),
+                box.getQueries,
+            )
+        } finally {
+            box.stop()
+        }
+    }
+
+    @Test
+    fun `retained recovery bypasses an actual empty long poll`() {
+        lettersDir = tmp.newFolder()
+        // Full 20 s is opt-in for local timing, regular CI verifies the same HTTP route quickly.
+        val simulatedWait = if (System.getenv("POINT_LATENCY_PROBE") == "1") 20_000L else 100L
+        val box = Box(sealedObject(), simulatedWait)
+        box.start()
+        try {
+            assertTrue(runCatching { poller(box) { error("synthetic interruption") }.once() }.isFailure)
+            assertTrue(box.acked)
+            assertTrue(KeptLetters(lettersDir).waiting().isNotEmpty())
+
+            // The pre-fix network step: empty mailbox with wait=20, even with local work pending.
+            val baselineStart = System.nanoTime()
+            com.point.core.flow.Mailbox(box.base(), { me.deviceToken }).take(me.deviceId, 20) {}
+            val baselineMs = (System.nanoTime() - baselineStart) / 1_000_000
+
+            val recoveredAt = System.nanoTime()
+            poller(box) {}.once()
+            val fixedMs = (System.nanoTime() - recoveredAt) / 1_000_000
+            println("POINT_LATENCY retained_empty_wait_ms=$baselineMs fixed_recovery_ms=$fixedMs simulated_server_wait_ms=$simulatedWait")
+            assertTrue("baseline must exercise the wait", baselineMs >= simulatedWait)
+            assertEquals(listOf("wait=20", "wait=20", null), box.getQueries)
+            assertEquals(listOf("чек.txt"), received)
+            assertTrue(KeptLetters(lettersDir).waiting().isEmpty())
         } finally {
             box.stop()
         }
