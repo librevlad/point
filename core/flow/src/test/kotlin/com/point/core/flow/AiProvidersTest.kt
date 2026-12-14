@@ -8,6 +8,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AiProvidersTest {
+    @Test
+    fun swarmProviders() {
+        val agnes = AI_PROVIDERS.single { it.id == "agnes" }
+        val ptero = AI_PROVIDERS.single { it.id == "ptero" }
+        assertEquals("agnes-3.0-flash", agnes.models)
+        assertEquals("ptero-qwen4-max-free", ptero.models)
+        assertEquals("https://apihub.agnes-ai.com/v1/chat/completions", probeUrl(agnes.baseUrl))
+        assertEquals("https://ptero.pro/wp-json/mlp/v1/chat/completions", probeUrl(ptero.baseUrl))
+        assertEquals(ReaderPromise.TRAINS, agnes.promise)
+        assertEquals(ReaderPromise.UNKNOWN, ptero.promise)
+        for (provider in listOf(agnes, ptero)) {
+            assertEquals(provider, providerForBaseUrl(provider.baseUrl))
+            assertFalse(allowedAt(PrivacyLevel.NO_TRAINING, provider.privacy))
+            assertTrue(provider.keyPrefixes.isEmpty())
+        }
+    }
+
 
     @Test
     fun `у каждого провайдера есть куда пойти за ключом`() {
