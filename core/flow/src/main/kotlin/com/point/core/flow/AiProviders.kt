@@ -345,11 +345,11 @@ val AI_PROVIDERS: List<AiProvider> = listOf(
     AiProvider(
         id = "ptero",
         name = "Ptero",
-        what = tr("текстовый AI через маршрутизатор"),
+        what = tr("текстовые модели разных сервисов"),
         keyUrl = "https://ptero.pro/",
         baseUrl = "https://ptero.pro/wp-json/mlp/v1",
-        models = "ptero-qwen4-max-free",
-        // Legacy model answered but is absent from /models; free quota unverified.
+        models = "qwen4-max-free:kiraai",
+        // Listed in the public catalog; live response and free quota remain unverified.
         checkedAt = "12.12.2026",
         promise = ReaderPromise.UNKNOWN,
         promiseSource = "https://ptero.pro/",

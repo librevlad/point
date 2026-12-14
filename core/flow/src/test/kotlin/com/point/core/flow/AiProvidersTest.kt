@@ -13,7 +13,7 @@ class AiProvidersTest {
         val agnes = AI_PROVIDERS.single { it.id == "agnes" }
         val ptero = AI_PROVIDERS.single { it.id == "ptero" }
         assertEquals("agnes-3.0-flash", agnes.models)
-        assertEquals("ptero-qwen4-max-free", ptero.models)
+        assertEquals("qwen4-max-free:kiraai", ptero.models)
         assertEquals("https://apihub.agnes-ai.com/v1/chat/completions", probeUrl(agnes.baseUrl))
         assertEquals("https://ptero.pro/wp-json/mlp/v1/chat/completions", probeUrl(ptero.baseUrl))
         assertEquals(ReaderPromise.TRAINS, agnes.promise)
