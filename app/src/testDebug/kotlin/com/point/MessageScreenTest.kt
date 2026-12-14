@@ -20,6 +20,7 @@ class MessageScreenTest {
         val server = java.net.ServerSocket(0, 0, java.net.InetAddress.getByName("127.0.0.1"))
         val posts = java.util.concurrent.atomic.AtomicInteger()
         val words = "Server storage is full; try again later."
+        val payload = java.io.File.createTempFile("point-refusal-qa", ".txt").apply { writeText("Synthetic QA") }
         val worker = Thread {
             while (!server.isClosed) {
                 runCatching {
@@ -81,14 +82,14 @@ class MessageScreenTest {
                 override suspend fun clear() = Unit
             }
             val input = com.point.core.model.PointObject(
-                "qa", "text/uri-list", com.point.core.model.ValueRef("https://example.invalid"),
-                com.point.core.model.ObjectState(com.point.core.model.ObjectKind.URL),
+                "qa", "text/plain", com.point.core.model.ScratchRef(payload.absolutePath),
+                com.point.core.model.ObjectState(com.point.core.model.ObjectKind.TEXT),
                 mapOf("name" to "synthetic"),
             )
             val result = kotlinx.coroutines.runBlocking {
                 com.point.executors.PcRealizer(links, com.point.core.flow.RelayPcTransport(rpc), store).perform(input, null)
             } as com.point.core.model.ActionResult.Failure
-            assertEquals(2, posts.get())
+            assertEquals("HTTP POST count, result: ${result.reason}", 2, posts.get())
             assertEquals(words, result.reason)
             compose.setContent {
                 PointHost(
@@ -101,6 +102,7 @@ class MessageScreenTest {
         } finally {
             server.close()
             worker.join(1000)
+            payload.delete()
         }
     }
 
