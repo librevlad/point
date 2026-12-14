@@ -61,6 +61,49 @@ class ObjectActionsHierarchyTest {
     }
 
     @Test
+    fun `real HTTP storage refusal reaches the rendered Windows message`() {
+        val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
+        val requests = java.util.concurrent.atomic.AtomicInteger()
+        val words = "Server storage is full; try again later."
+        server.createContext("/d") { ex ->
+            ex.requestBody.use { it.readBytes() }
+            requests.incrementAndGet()
+            val body = """{"error":"full","message":"$words"}""".toByteArray()
+            ex.sendResponseHeaders(507, body.size.toLong())
+            ex.responseBody.use { it.write(body) }
+            ex.close()
+        }
+        server.start()
+        val file = java.io.File.createTempFile("point-refusal", ".txt").apply { writeText("Synthetic QA") }
+        try {
+            val capability = com.point.core.flow.capabilities.DropLinkCapability()
+            val realizer = com.point.core.flow.DropLinkRealizer(
+                com.point.desktop.DesktopDropLink("http://127.0.0.1:${server.address.port}") { "synthetic" },
+                keeper = { _, _ -> error("Refused upload must not create a link") },
+            )
+            val resolver = DesktopResolver(setOf(realizer))
+            val pc = DesktopState(DesktopRegistry(setOf(capability), resolver::canRun), resolver, clipboard = {})
+            val item = InboxItem(PointObject(
+                "qa-refusal", "text/plain", ScratchRef(file.absolutePath), ObjectState(ObjectKind.TEXT),
+                mapOf("name" to "qa.txt"),
+            ))
+            pc.onReceived(item, ObjectSource.LOCAL)
+            pc.runRemoteActionNow(capability.id.value, item)
+            org.junit.Assert.assertEquals(1, requests.get())
+            val expected = com.point.core.model.tr("Сервер Point не принял файл: {0}", words)
+            org.junit.Assert.assertEquals(expected, pc.message.value)
+            compose.mainClock.autoAdvance = false
+            compose.setContent { PointDesktopTheme { WindowMessage(pc) } }
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            compose.onNodeWithText(expected).assertIsDisplayed()
+        } finally {
+            server.stop(0)
+            file.delete()
+        }
+    }
+
+    @Test
     fun `группа показывает вероятное, остальное открывается по просьбе`() {
         show(shot())
 
