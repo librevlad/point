@@ -38,6 +38,49 @@ class ShareDoorTest {
     private fun shared(): Intent =
         Intent(context, ShareActivity::class.java).setAction(Intent.ACTION_SEND).setType("text/plain")
 
+    @Test fun `recent task without saved instance restores the journey rather than replaying SEND`() {
+        val initial = shared().putExtra(Intent.EXTRA_TEXT, "Original synthetic share")
+        val first = Robolectric.buildActivity(ShareActivity::class.java, initial).setup()
+        compose.waitUntilAtLeastOneExists(hasText("Original synthetic share"), TIMEOUT_MS)
+        settle()
+        val snapshot = File(context.filesDir, SNAPSHOT)
+        val saved = org.json.JSONArray(snapshot.readText()).getJSONObject(0)
+        val originalId = saved.getString("id")
+        saved.put("interruptedQuestion", true)
+        first.pause().stop().destroy()
+        settle()
+        snapshot.writeText(org.json.JSONArray().put(saved).toString())
+
+        // Android recents may replay the original SEND intent with no Bundle/icicle.
+        val history = Intent(initial).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        val reopened = Robolectric.buildActivity(ShareActivity::class.java, history).setup()
+        try {
+            compose.waitUntilAtLeastOneExists(hasText("Original synthetic share"), TIMEOUT_MS)
+            compose.waitUntilAtLeastOneExists(
+                hasText(com.point.core.model.tr("Вопрос прерван — выберите действие ещё раз")), TIMEOUT_MS,
+            )
+            settle()
+            val after = org.json.JSONArray(snapshot.readText())
+            assertEquals(1, after.length())
+            assertEquals(originalId, after.getJSONObject(0).getString("id"))
+            assertFalse(after.getJSONObject(0).getBoolean("interruptedQuestion"))
+
+            // A genuine new share must still be accepted by the running activity.
+            reopened.newIntent(shared().putExtra(Intent.EXTRA_TEXT, "New synthetic share"))
+            compose.waitUntilAtLeastOneExists(hasText("New synthetic share"), TIMEOUT_MS)
+        } finally {
+            reopened.destroy()
+        }
+    }
+
+    @Test fun `initial intent policy only skips history for a restoring door`() {
+        val history = Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY
+        assertFalse(acceptInitialFlowIntent(false, true, history))
+        assertFalse(acceptInitialFlowIntent(true, true, 0))
+        assertTrue(acceptInitialFlowIntent(false, true, Intent.FLAG_ACTIVITY_NEW_TASK))
+        assertTrue(acceptInitialFlowIntent(false, false, history))
+    }
+
     @Test fun `расшаренный текст доезжает до экрана объекта`() {
         val intent = shared().putExtra(Intent.EXTRA_TEXT, "Пришлите договор до пятницы")
 

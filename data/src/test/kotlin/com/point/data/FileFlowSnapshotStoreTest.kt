@@ -33,6 +33,19 @@ class FileFlowSnapshotStoreTest {
     }
 
     @Test
+    fun `question marker persists but explicit null focus is not a focus id`() = runTest {
+        store.save(listOf(frames.first().copy(interruptedQuestion = true,
+            features = setOf(com.point.core.model.Feature.HAS_TEXT, com.point.core.model.Feature.IS_IMAGE_PDF))))
+        val restored = FileFlowSnapshotStore(file).load().single()
+        assertTrue(restored.interruptedQuestion)
+        assertEquals(setOf(com.point.core.model.Feature.HAS_TEXT, com.point.core.model.Feature.IS_IMAGE_PDF), restored.features)
+        assertNull(restored.focusIds)
+        assertNull(restored.focusRegion)
+        assertNull(restored.viaCapabilityId)
+        assertNull(restored.viaTitle)
+    }
+
+    @Test
     fun `no snapshot - empty journey`() = runTest {
         assertTrue(store.load().isEmpty())
     }

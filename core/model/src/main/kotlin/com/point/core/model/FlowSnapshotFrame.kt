@@ -26,4 +26,8 @@ data class FlowSnapshotFrame(
     val focusRegion: String? = null,
 
     val focusIds: String? = null,
+
+    val interruptedQuestion: Boolean = false,
+
+    val features: Set<Feature> = emptySet(),
 )

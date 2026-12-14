@@ -1470,3 +1470,4 @@ Whisper слушает по ключу Groq	Whisper слухає за ключе
 В запросе нет букв или цифр	У запиті немає літер або цифр	The query has no letters or digits
 Вопрос отменён	Питання скасовано	Question cancelled
 Нужен ответ на вопрос на устройстве, где запущено действие	Потрібна відповідь на запитання на пристрої, де запущено дію	Answer the question on the device that started the action
+Вопрос прерван — выберите действие ещё раз	Запитання перервано — виберіть дію ще раз	Question interrupted. Choose the action again.

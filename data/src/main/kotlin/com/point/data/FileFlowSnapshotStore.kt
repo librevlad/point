@@ -69,7 +69,9 @@ class FileFlowSnapshotStore @Inject constructor(
                         },
                     )
                     .put("focusRegion", f.focusRegion ?: JSONObject.NULL)
-                    .put("focusIds", f.focusIds ?: JSONObject.NULL),
+                    .put("focusIds", f.focusIds ?: JSONObject.NULL)
+                    .put("interruptedQuestion", f.interruptedQuestion)
+                    .put("features", JSONArray(f.features.map { it.name }.sorted())),
             )
         }
         return array.toString()
@@ -109,13 +111,19 @@ class FileFlowSnapshotStore @Inject constructor(
                             metadata = o.optJSONObject("metadata")?.let { m ->
                                 m.keys().asSequence().associateWith { m.getString(it) }
                             } ?: emptyMap(),
-                            viaCapabilityId = o.optString("via").ifBlank { null },
-                            viaTitle = o.optString("viaTitle").ifBlank { null },
+                            viaCapabilityId = o.optionalText("via"),
+                            viaTitle = o.optionalText("viaTitle"),
 
                             found = o.optJSONArray("found")?.let(::foundOf).orEmpty(),
                             relations = o.optJSONArray("relations")?.let(::relationsOf).orEmpty(),
-                            focusRegion = o.optString("focusRegion").ifBlank { null },
-                            focusIds = o.optString("focusIds").ifBlank { null },
+                            focusRegion = o.optionalText("focusRegion"),
+                            focusIds = o.optionalText("focusIds"),
+                            interruptedQuestion = o.optBoolean("interruptedQuestion", false),
+                            features = o.optJSONArray("features")?.let { a ->
+                                (0 until a.length()).mapNotNull { i ->
+                                    runCatching { com.point.core.model.Feature.valueOf(a.getString(i)) }.getOrNull()
+                                }.toSet()
+                            }.orEmpty(),
                         ),
                     )
                 }
@@ -129,6 +137,9 @@ class FileFlowSnapshotStore @Inject constructor(
             runCatching { File(file.parentFile, file.name + ".writing").delete() }
         }
     }
+
+    private fun JSONObject.optionalText(key: String): String? =
+        if (isNull(key)) null else optString(key).ifBlank { null }
 
     private fun foundJson(obj: PointObject) = JSONObject()
         .put("id", obj.id)
