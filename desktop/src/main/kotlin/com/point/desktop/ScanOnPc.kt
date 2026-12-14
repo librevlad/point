@@ -94,6 +94,29 @@ internal fun uprightPicture(file: File, maxPx: Int = SCAN_MAX_PX): BufferedImage
     }
 }
 
+/** Decode a bounded preview, not the entire original, for the ranking-only question. */
+internal fun pcHasPageContour(file: File): Boolean {
+    if (!PcOpenCv.available) return false
+    val image = ImageIO.createImageInputStream(file)?.use { input ->
+        val reader = ImageIO.getImageReaders(input).asSequence().firstOrNull() ?: return false
+        try {
+            reader.input = input
+            val w = reader.getWidth(0)
+            val h = reader.getHeight(0)
+            if (w <= 0 || h <= 0) return false
+            val sample = ((maxOf(w, h).toLong() + 719) / 720).toInt().coerceAtLeast(1)
+            reader.read(0, reader.defaultReadParam.apply { setSourceSubsampling(sample, sample, 0, 0) })
+        } finally {
+            reader.dispose()
+        }
+    } ?: return false
+    try {
+        return onFrame(image) { rgba, scratch -> PageVision.hasPageContour(rgba, scratch) }
+    } finally {
+        image.flush()
+    }
+}
+
 /**
  * «Скан» и «Скан с цветом» на компьютере (#1379, #1333) — тот же исполнитель, что у
  * телефона (`PageScanRealizer`): сетка строк, не вышло — четыре угла листа, не нашлось —

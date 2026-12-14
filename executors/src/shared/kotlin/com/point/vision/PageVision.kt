@@ -164,7 +164,25 @@ object PageVision {
      * Четыре угла листа на кадре (верх-лево, верх-право, низ-право, низ-лево) — или `null`,
      * листа не нашлось.
      */
-    private fun pageCorners(rgba: Mat, scratch: MutableList<Mat>): Array<Point>? {
+    /** Conservative ranking hint, not a full scan or learned-model inference. */
+    fun hasPageContour(rgba: Mat, scratch: MutableList<Mat>): Boolean {
+        if (rgba.empty()) return false
+        val corners = pageCorners(rgba, scratch, allowLearned = false) ?: return false
+        // A small text bubble or an edge-to-edge screen panel is not evidence of
+        // an independently visible sheet. Be conservative for ranking only;
+        // the explicit Scan action still uses the complete detector.
+        val margin = 0.02 * minOf(rgba.rows(), rgba.cols())
+        return corners.all {
+            it.x >= margin && it.x <= rgba.cols() - 1 - margin &&
+                it.y >= margin && it.y <= rgba.rows() - 1 - margin
+        } && PageQuads.area(corners) >= 0.35 * rgba.rows().toDouble() * rgba.cols()
+    }
+
+    private fun pageCorners(
+        rgba: Mat,
+        scratch: MutableList<Mat>,
+        allowLearned: Boolean = true,
+    ): Array<Point>? {
         val longSide = maxOf(rgba.rows(), rgba.cols()).toDouble()
         val downscale = if (longSide > DETECT_MAX_PX) DETECT_MAX_PX / longSide else 1.0
         val small = Mat().also { scratch += it }
@@ -221,7 +239,7 @@ object PageVision {
         }
         // Свой ход листа не нашёл — второе слово за обученной моделью углов (#1044). Она
         // смотрит на тот же уменьшенный кадр и проверяется так же.
-        val found = corners ?: LearnedCorners.find(small, scratch)?.let(::orderCorners)?.takeIf(whole) ?: return null
+        val found = corners ?: (if (allowLearned) LearnedCorners.find(small, scratch)?.let(::orderCorners)?.takeIf(whole) else null) ?: return null
         return found.map { Point(it.x / downscale, it.y / downscale) }.toTypedArray()
     }
 
