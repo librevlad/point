@@ -389,7 +389,7 @@ class FlowViewModel @Inject constructor(
             alive.forEach { (f, path) ->
                 pushFrame(
                     PointObject(f.id, f.mime, refFor(f.kind, path),
-                        com.point.core.model.ObjectState(f.kind), f.metadata),
+                        com.point.core.model.ObjectState(f.kind, f.features), f.metadata),
                     via = f.viaCapabilityId?.let { CapabilityId(it) },
                     viaTitle = f.viaTitle,
                 )
@@ -3256,6 +3256,7 @@ class FlowViewModel @Inject constructor(
                 focusRegion = focusWire[com.point.core.flow.META_FOCUS_REGION],
                 focusIds = focusWire[com.point.core.flow.META_FOCUS_IDS],
                 interruptedQuestion = f === stack.lastOrNull() && _ui.value.inputPrompt != null && pendingBubble != null,
+                features = f.obj.state.features,
             )
         }
         viewModelScope.launch { runCatching { flowSnapshot.save(frames) } }
