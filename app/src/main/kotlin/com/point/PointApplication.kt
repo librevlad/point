@@ -117,7 +117,10 @@ class PointApplication : Application() {
     }
 
     private fun offMainThread(work: () -> Unit) {
-        Thread { runCatching { work() } }.apply { isDaemon = true }.start()
+        Thread {
+            runCatching { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND) }
+            runCatching { work() }
+        }.apply { isDaemon = true }.start()
     }
 
     /**
