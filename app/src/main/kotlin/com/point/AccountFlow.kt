@@ -287,14 +287,17 @@ class AccountFlow(
     }
 
     fun syncCircle() {
-        val account = store.current() ?: return
-        val now = System.currentTimeMillis()
-        if (now - lastCircleSyncMs < CIRCLE_SYNC_THROTTLE_MS) return
-        lastCircleSyncMs = now
-        announceKey(account)
+        // Receiving an object must not wait for encrypted preferences or Android Keystore.
         scope.launch {
+            val account = withContext(io) { store.current() } ?: return@launch
+            val now = System.currentTimeMillis()
+            if (now - lastCircleSyncMs < CIRCLE_SYNC_THROTTLE_MS) return@launch
+            lastCircleSyncMs = now
+            announceKey(account)
             val answer = runCatching { client.circle(account) }.getOrNull()
-            if (answer is CircleAnswer.Circle) learnCircle(answer.devices)
+            if (answer is CircleAnswer.Circle && withContext(io) { store.current() == account }) {
+                learnCircle(answer.devices)
+            }
         }
     }
 
@@ -327,8 +330,13 @@ class AccountFlow(
     }
 
     private fun announceKey(account: PointAccount) {
-        val key = runCatching { deviceKeys.keys().publicKey }.getOrNull() ?: return
-        scope.launch { runCatching { client.enroll(account, key) } }
+        scope.launch {
+            val key = withContext(io) {
+                runCatching { deviceKeys.keys().publicKey }.getOrNull()
+            } ?: return@launch
+            if (withContext(io) { store.current() != account }) return@launch
+            runCatching { client.enroll(account, key) }
+        }
     }
 
     /** Ключи устройства нужны и теме настроек — за ними ходят сюда, а не мимо. */
