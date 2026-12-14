@@ -77,7 +77,10 @@ abstract class FlowHostActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        if (savedInstanceState == null) accept(intent)
+        // Android can recreate a recent task without an icicle after process death.
+        // Its original SEND intent is not a new share: replaying it clears the saved
+        // journey, including the interrupted question and the already read document.
+        if (acceptInitialFlowIntent(savedInstanceState != null, restoresJourney, intent.flags)) accept(intent)
         if (isFinishing) return
         if (restoresJourney) viewModel.restoreJourney()
 
@@ -132,3 +135,7 @@ abstract class FlowHostActivity : ComponentActivity() {
 
 /** Слово на пустое выделение (#1096): ответ прошен нажатием пункта меню. */
 internal val EMPTY_SELECTION_WORDS: String get() = tr("Выделение пустое — выделите текст")
+
+/** A new intent delivered to onNewIntent remains a new share, even in an existing task. */
+internal fun acceptInitialFlowIntent(hasSavedState: Boolean, restoresJourney: Boolean, flags: Int): Boolean =
+    !hasSavedState && !(restoresJourney && flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0)
