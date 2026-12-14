@@ -2365,20 +2365,24 @@ class FlowViewModelTest {
 
     @Test fun `interrupted question survives as a dismissal notice without phantom focus`() = runTest(dispatcher) {
         resolver.result = ActionResult.NeedsInput("What to find")
+        enrichment.updates = listOf(EnrichmentUpdate(setOf(Feature.HAS_TEXT), emptyMap(), emptyList()))
         val first = vm()
         first.onShared("uri", "image/png"); advanceUntilIdle()
         first.onBubble(bubble()); advanceUntilIdle()
         val saved = snapshot.saved.last().last()
         assertTrue(saved.interruptedQuestion)
+        assertTrue(Feature.HAS_TEXT in saved.features)
         assertNull(saved.focusIds)
         assertNull(saved.focusRegion)
 
         snapshot.frames = listOf(saved.copy(ref = tempFile("synthetic image")))
+        enrichment.updates = emptyList()
         val restored = vm()
         restored.restoreJourney(); advanceUntilIdle()
         assertNull(restored.ui.value.inputPrompt)
         assertEquals(com.point.core.model.tr("Вопрос прерван — выберите действие ещё раз"), restored.ui.value.message)
         assertNull(restored.ui.value.frame?.focus)
+        assertTrue(restored.ui.value.frame?.obj?.state?.has(Feature.HAS_TEXT) == true)
         assertEquals(1, restored.ui.value.path.size)
         assertTrue(!snapshot.saved.last().last().interruptedQuestion)
     }
