@@ -50,4 +50,6 @@ enum class Feature {
      * Причина человеку — в `META_UNUSABLE_REASON` рядом (`ObjectFitness.kt`).
      */
     UNUSABLE,
+    /** Уверенно найденный контур листа; наличие текста само по себе этого не доказывает. */
+    HAS_PAGE_CONTOUR,
 }

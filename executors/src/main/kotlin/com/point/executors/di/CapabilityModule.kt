@@ -335,6 +335,23 @@ abstract class CapabilityModule {
          * «Скан» и «Скан с цветом» выравнивает один исполнитель (#1333): они отличались
          * только именем способности и пометкой `op`, а делали одно и то же.
          */
+        @Provides @IntoSet @OwnCapabilities
+        fun pageContourCapability(): Capability = com.point.core.flow.PageContourCapability()
+
+        @Provides @IntoSet
+        fun pageContourRealizer(): Realizer = com.point.core.flow.PageContourRealizer { path ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                if (!OpenCvScan.available) return@withContext false
+                val bitmap = com.point.executors.Bitmaps.workFrame(path, 720)?.bitmap
+                    ?: return@withContext false
+                try {
+                    OpenCvScan.hasPageContour(bitmap)
+                } finally {
+                    bitmap.recycle()
+                }
+            }
+        }
+
         @Provides @ElementsIntoSet
         fun pageScanRealizers(store: ObjectStore): Set<Realizer> = setOf(
             PageScanRealizer(com.point.core.flow.ScanCapability.ID, "scan", store),

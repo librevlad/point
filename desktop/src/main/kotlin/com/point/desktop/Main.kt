@@ -246,6 +246,9 @@ fun main(args: Array<String>) {
             com.point.core.flow.MapRealizer(entities, PcUrlOpener()),
             com.point.core.flow.EventRealizer(PcCalendar()),
             PcPageScanRealizer(com.point.core.flow.ScanCapability.ID, "scan", excelStore),
+            com.point.core.flow.PageContourRealizer { path ->
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { pcHasPageContour(File(path)) }
+            },
             PcPageScanRealizer(com.point.core.flow.ScanPlusCapability.ID, "scan-plus", excelStore),
             PcScanPdfRealizer(excelStore),
             PcNeedsOpenCv(com.point.core.flow.CutoutRealizer(pcRemover)),

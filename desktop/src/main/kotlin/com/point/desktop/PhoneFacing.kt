@@ -92,6 +92,7 @@ fun desktopCapabilities(
 
     // Скан страницы тем же зрением, что у телефона (#1379): OpenCV на компьютере своя.
     com.point.core.flow.ScanCapability(),
+    com.point.core.flow.PageContourCapability(),
     com.point.core.flow.ScanPlusCapability(),
     com.point.core.flow.ScanPdfCapability(),
 
