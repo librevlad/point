@@ -70,7 +70,8 @@ class FileFlowSnapshotStore @Inject constructor(
                     )
                     .put("focusRegion", f.focusRegion ?: JSONObject.NULL)
                     .put("focusIds", f.focusIds ?: JSONObject.NULL)
-                    .put("interruptedQuestion", f.interruptedQuestion),
+                    .put("interruptedQuestion", f.interruptedQuestion)
+                    .put("features", JSONArray(f.features.map { it.name }.sorted())),
             )
         }
         return array.toString()
@@ -118,6 +119,11 @@ class FileFlowSnapshotStore @Inject constructor(
                             focusRegion = o.optionalText("focusRegion"),
                             focusIds = o.optionalText("focusIds"),
                             interruptedQuestion = o.optBoolean("interruptedQuestion", false),
+                            features = o.optJSONArray("features")?.let { a ->
+                                (0 until a.length()).mapNotNull { i ->
+                                    runCatching { com.point.core.model.Feature.valueOf(a.getString(i)) }.getOrNull()
+                                }.toSet()
+                            }.orEmpty(),
                         ),
                     )
                 }
