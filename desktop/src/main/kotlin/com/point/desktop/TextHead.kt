@@ -62,3 +62,40 @@ fun readTextHead(file: File, limit: Int): TextHead {
     }
     return TextHead(out.toString(), out.length >= limit)
 }
+
+
+/** An independently received phone reading; never replace an existing sibling file. */
+internal fun keepPhoneReadingBesideDocument(source: File, text: String, label: String): File? {
+    val stem = source.name + " — " + label
+    for (index in 1..1000) {
+        val suffix = if (index == 1) "" else " ($index)"
+        val target = File(source.absoluteFile.parentFile, stem + suffix + ".txt")
+        val created = runCatching { target.createNewFile() }.getOrElse { return null }
+        if (!created) continue
+        return try {
+            target.writeText(text)
+            target
+        } catch (_: Exception) {
+            runCatching { target.delete() }
+            null
+        }
+    }
+    return null
+}
+
+/** Show only sibling files of this document, not a path supplied by the other device. */
+internal fun localAlternativeReadings(source: File, metadata: Map<String, String>): List<File> {
+    val parent = runCatching { source.absoluteFile.parentFile.canonicalFile }.getOrNull() ?: return emptyList()
+    val main = com.point.core.flow.textRefForTravel(metadata)
+    return com.point.core.flow.alternativesOf(metadata, com.point.core.flow.META_OCR_TEXT_REF)
+        .asSequence().filter { it != main }.map(::File).filter { file ->
+            runCatching {
+                file.isAbsolute && file.isFile &&
+                    file.canonicalFile.parentFile == parent &&
+                    !java.nio.file.Files.isSymbolicLink(file.toPath()) &&
+                    file.name.endsWith(".txt") &&
+                    (file.name.startsWith(source.name + " — ") ||
+                        file.name.startsWith(source.name + ".alternative-"))
+            }.getOrDefault(false)
+        }.distinctBy { it.absolutePath }.toList()
+}

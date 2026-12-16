@@ -52,7 +52,25 @@ import com.point.core.ui.bubbleIcon
  */
 @Composable
 internal fun Preview(item: InboxItem, marks: List<String> = emptyList(), onCopyText: ((String) -> Unit)? = null) {
-    val ref = com.point.core.flow.shownTextRef(item.obj) ?: return
+    val ref = com.point.core.flow.shownTextRef(item.obj)
+    if (ref != null) ReadingPreview(ref, textTitle(item.obj.state.kind), marks, onCopyText)
+    // Use the existing text preview panel for each locally saved alternative.
+    val source = java.io.File(item.obj.uri.value)
+    val alternatives = remember(item.obj.uri.value, item.obj.metadata) {
+        com.point.desktop.localAlternativeReadings(source, item.obj.metadata)
+    }
+    alternatives.forEach { file ->
+        val label = if (file.name.startsWith(source.name + ".alternative-")) {
+            tr("Прежнее отдельное чтение")
+        } else file.name.removePrefix(source.name + " — ").removeSuffix(".txt")
+        androidx.compose.runtime.key(file.absolutePath) {
+            ReadingPreview(file.absolutePath, tr("Другое чтение: {0}", label), emptyList(), onCopyText)
+        }
+    }
+}
+
+@Composable
+private fun ReadingPreview(ref: String, title: String, marks: List<String>, onCopyText: ((String) -> Unit)?) {
     val read = remember(ref) {
         runCatching {
             com.point.desktop.readTextHead(java.io.File(ref), com.point.core.ui.TEXT_PREVIEW_LOAD_LIMIT)
@@ -66,7 +84,7 @@ internal fun Preview(item: InboxItem, marks: List<String> = emptyList(), onCopyT
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             StatusDot(PointColors.cyan)
             Text(
-                textTitle(item.obj.state.kind),
+                title,
                 style = PointType.small.copy(color = PointColors.text, fontWeight = FontWeight.Medium),
                 modifier = Modifier.weight(1f),
             )

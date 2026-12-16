@@ -819,9 +819,9 @@ class DesktopState(
         val understood = meta
             .filterKeys { it.startsWith(f.UNDERSTOOD) }
             .mapKeys { (k, _) -> k.removePrefix(f.UNDERSTOOD) }
-        if (understood.isNotEmpty()) {
-            landFindings(item, arrivedKnowledge(item, understood))
-        }
+        val reading = if (understood.isNotEmpty()) {
+            arrivedKnowledge(item, understood).also { landFindings(item, it.findings) }
+        } else null
 
         if (meta[f.OUTCOME] == f.FAILED) {
             val why = meta[f.DETAIL]?.takeIf { it.isNotBlank() } ?: tr("телефон не смог выполнить «{0}»", label)
@@ -849,7 +849,16 @@ class DesktopState(
             )
             onReceived(born.copy(obj = lineage), ObjectSource.PHONE_RELAY)
         }
-        val detail = meta[f.DETAIL]?.takeIf { it.isNotBlank() } ?: tr("{0} — готово", label)
+        if (reading?.separateFailed == true) {
+            val why = tr("Отдельное чтение с телефона не удалось сохранить. Полный текст сохранён.")
+            _message.about(item.obj.id, why)
+            val failure = ActionResult.Failure(why, recoverable = true)
+            note(item, action, tr("{0} · на телефоне", label), failure)
+            return failure
+        }
+        val detail = reading?.separateLabel?.let {
+            tr("Сохранено отдельным чтением: {0}. Полный текст сохранён.", it)
+        } ?: meta[f.DETAIL]?.takeIf { it.isNotBlank() } ?: tr("{0} — готово", label)
         _message.about(item.obj.id, detail)
         note(item, action, tr("{0} · на телефоне", label), ActionResult.Done(detail))
         return ActionResult.Done(detail)
@@ -864,24 +873,52 @@ class DesktopState(
      *
      * Место у знания одно и то же, кто бы его ни клал (#995): `keepTextBesideDocument`.
      */
+    private data class ArrivedReading(
+        val findings: com.point.core.model.Findings,
+        val separateLabel: String? = null,
+        val separateFailed: Boolean = false,
+    )
+
     private fun arrivedKnowledge(
         item: InboxItem,
         understood: Map<String, String>,
-    ): com.point.core.model.Findings {
-        val arrived = com.point.core.flow.textArrivedFromTravel(understood)
-        val current=_items.value.firstOrNull{it.obj.id==item.obj.id}?:item
-        val previous=com.point.core.flow.pageCoverageOf(current.obj.metadata)
-        val next=com.point.core.flow.pageCoverageOf(understood)
-        val keepPrimary=previous?.complete==true &&
-            current.obj.metadata[com.point.core.flow.META_OCR_TEXT_CUT]==null &&
-            (next==null||!next.complete||next.total!=previous.total||understood[com.point.core.flow.META_OCR_TEXT_CUT]!=null)
-        val kept = arrived?.let { text ->
-            val file=java.io.File(item.obj.uri.value)
-            // Keep a competing partial result under a distinct path before merging metadata.
-            val target=if(keepPrimary)File(file.parentFile,file.name+".alternative-"+java.util.UUID.randomUUID())else file
-            keepTextBesideDocument(target, text)?.absolutePath
+    ): ArrivedReading {
+        // Alternative refs are local paths, not portable knowledge.
+        val meta = understood - (com.point.core.flow.META_OCR_TEXT_REF + com.point.core.flow.META_ALT_SUFFIX)
+        val arrived = com.point.core.flow.textArrivedFromTravel(meta)
+        val current = _items.value.firstOrNull { it.obj.id == item.obj.id } ?: item
+        val previous = com.point.core.flow.pageCoverageOf(current.obj.metadata)
+        val next = com.point.core.flow.pageCoverageOf(meta)
+        val keepPrimary = previous?.complete == true &&
+            com.point.core.flow.textRefForTravel(current.obj.metadata) != null &&
+            current.obj.metadata[com.point.core.flow.META_OCR_TEXT_CUT] == null &&
+            (next == null || !next.complete || next.total != previous.total ||
+                meta[com.point.core.flow.META_OCR_TEXT_CUT] != null)
+        val source = File(item.obj.uri.value)
+        if (keepPrimary && arrived != null) {
+            val coverage = next?.let { tr("{0} из {1} страниц", it.count, it.total) }
+                ?: tr("число страниц неизвестно")
+            val cut = if (meta[com.point.core.flow.META_OCR_TEXT_CUT] != null) {
+                " · " + tr("передано не целиком")
+            } else ""
+            val label = tr("Чтение с телефона") + " (" + coverage + cut + ")"
+            val kept = keepPhoneReadingBesideDocument(source, arrived, label)
+            if (kept == null) {
+                // A failed write must not downgrade the completed investigation.
+                val remaining = com.point.core.flow.withoutKnowledge(meta, setOf(
+                    com.point.core.flow.META_READ_TEXT,
+                    com.point.core.flow.META_OCR_TEXT_REF,
+                    com.point.core.flow.investigationKey(com.point.core.flow.KnownCapabilities.IMAGE_TEXT),
+                ))
+                return ArrivedReading(com.point.core.model.Findings(metadata = remaining), separateFailed = true)
+            }
+            return ArrivedReading(
+                com.point.core.flow.knowledgeArrivedFromTravel(meta, kept.absolutePath),
+                separateLabel = label,
+            )
         }
-        return com.point.core.flow.knowledgeArrivedFromTravel(understood, kept)
+        val kept = arrived?.let { keepTextBesideDocument(source, it)?.absolutePath }
+        return ArrivedReading(com.point.core.flow.knowledgeArrivedFromTravel(meta, kept))
     }
 
     private fun landFindings(item: InboxItem, findings: com.point.core.model.Findings) {

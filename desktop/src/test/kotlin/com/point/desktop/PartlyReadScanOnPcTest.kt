@@ -142,5 +142,38 @@ class PartlyReadScanOnPcTest {
             "у прочитанного целиком скана осталась своя дверь чтения",
             state.bubblesFor(state.items.value.single()).none { it.capabilityId == KnownCapabilities.READ_DOCUMENT },
         )
+
+        // A late partial result from the phone must neither replace the full text nor
+        // reopen the reading action. Keep it visibly as an independent reading.
+        val complete = state.items.value.single()
+        val primary = File(complete.obj.metadata.getValue(com.point.core.flow.META_OCR_TEXT_REF))
+        val fullText = primary.readText()
+        val fields = com.point.core.flow.PcResultFields
+        val outcome = state.onExecutionResult(
+            complete.obj.id,
+            mapOf(
+                com.point.core.flow.PcExecFields.ACTION to KnownCapabilities.READ_DOCUMENT.value,
+                com.point.core.flow.PcExecFields.LABEL to "Прочитать документ",
+                fields.OUTCOME to fields.DONE,
+                fields.DETAIL to "Телефон прочитал две страницы",
+                fields.UNDERSTOOD + com.point.core.flow.META_READ_TEXT to "Частичный текст телефона",
+                fields.UNDERSTOOD + com.point.core.flow.META_OCR_TEXT_COVERAGE to "1-2/3",
+                fields.UNDERSTOOD + com.point.core.flow.investigationKey(KnownCapabilities.IMAGE_TEXT) to
+                    InvestigationState.INSUFFICIENTLY_INVESTIGATED.wire,
+            ),
+            born = null,
+        )
+        assertTrue(outcome is com.point.core.model.ActionResult.Done)
+        val landed = state.items.value.single()
+        assertEquals(fullText, primary.readText())
+        assertEquals(primary.absolutePath, landed.obj.metadata[com.point.core.flow.META_OCR_TEXT_REF])
+        assertEquals(InvestigationState.FOUND, investigationStateOf(landed.obj.metadata, KnownCapabilities.IMAGE_TEXT))
+        assertEquals(3, com.point.core.flow.pageCoverageOf(landed.obj.metadata)?.count)
+        val alternative = localAlternativeReadings(File(landed.obj.uri.value), landed.obj.metadata).single()
+        assertEquals("Частичный текст телефона", alternative.readText())
+        assertTrue(alternative.name.contains("2") && alternative.name.contains("3"))
+        assertTrue(state.phoneActionsFor(landed).none { it.id == KnownCapabilities.READ_DOCUMENT.value })
+        assertTrue(state.journal.value.single().steps.last().note.contains("2"))
+        assertEquals(foundInDocumentLabel(1, listOf(2)), find(state, "іванов"))
     }
 }
