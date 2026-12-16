@@ -102,7 +102,7 @@ internal fun SettingsPane(
             SettingsPage.KEYS -> {
                 val aiTrial by account.aiTrial.collectAsState()
                 // Остаток мог измениться действием — экран показывает свежий.
-                LaunchedEffect(Unit) { account.publishAiTrial() }
+                LaunchedEffect(Unit) { account.publishAiTrial(); account.refreshAiTrial() }
                 SettingsKeys(
                     config = config,
                     onSave = onSave,

@@ -1340,10 +1340,16 @@ class FlowViewModel @Inject constructor(
         val account = accountFlow.current()
         viewModelScope.launch(ioDispatcher) {
             if (account != null) {
-                runCatching { accountParts.client.aiTrial(account) }.getOrNull()
-                    ?.let(accountParts.aiQuota::remember)
-            } else if (aiOffer == null) {
-                aiOffer = runCatching { accountParts.client.aiOffer() }.getOrNull()
+                val reply = runCatching { accountParts.client.aiTrial(account) }.getOrNull()
+                if (accountFlow.current()?.deviceToken != account.deviceToken) return@launch
+                if (reply != null) accountParts.aiQuota.remember(reply)
+                else accountParts.aiQuota.current()?.takeIf { it.dayAvailable == true }?.let {
+                    accountParts.aiQuota.remember(it.copy(dayAvailable = null))
+                }
+            } else {
+                val reply = runCatching { accountParts.client.aiOffer() }.getOrNull()
+                if (accountFlow.current() != null) return@launch
+                aiOffer = reply
             }
             publishAiTrial()
         }
@@ -1528,6 +1534,7 @@ class FlowViewModel @Inject constructor(
     private fun openKeyScreen(errand: KeyErrand?) {
         // Остаток пробы мог измениться действием — экран ключей показывает свежий.
         publishAiTrial()
+        refreshAiTrial()
 
         _ui.update {
 

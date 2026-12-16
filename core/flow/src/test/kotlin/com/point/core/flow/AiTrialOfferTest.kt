@@ -36,4 +36,11 @@ class AiTrialOfferTest {
         assertTrue(offer.signedIn)
         assertTrue(aiTrialTitle(offer).contains("7"))
     }
+    @Test
+    fun `daily cap shows personal balance without promising availability`() {
+        val offer = aiTrialOfferOf(true, serverHasTrial.copy(left = 7, dayAvailable = false), null)!!
+        assertTrue(aiTrialTitle(offer).contains("7"))
+        assertTrue(aiTrialTitle(offer).contains("сегодня"))
+        assertTrue(aiTrialTitle(aiTrialOfferOf(true, serverHasTrial.copy(dayAvailable = null), null)!!).contains("не подтверждена"))
+    }
 }

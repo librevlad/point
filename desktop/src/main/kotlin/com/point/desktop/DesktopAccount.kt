@@ -75,11 +75,11 @@ class DesktopAccount(
 
     /**
      * Что сказать о пробе на экране ключей (#477): вошедшему — сколько осталось, тому, кто не
-     * вошёл, — что вход даёт AI-действия без ключа. `null` — сервер о пробе не сказал.
+     * вошёл, — предложить проверить доступность. `null` — сервер о пробе не сказал.
      */
     val aiTrial: StateFlow<com.point.core.flow.AiTrialOffer?> = _aiTrial
 
-    /** Предложение пробы для того, кто не вошёл: спрашивается у сервера один раз. */
+    /** Предложение пробы для того, кто не вошёл: освежается при обращении к серверу. */
     @Volatile private var aiOffer: com.point.core.flow.PointAiTrial? = null
 
     fun current(): PointAccount? = store.current()
@@ -92,9 +92,16 @@ class DesktopAccount(
         val account = store.current()
         scope.launch {
             if (account != null) {
-                runCatching { client.aiTrial(account) }.getOrNull()?.let(aiQuota::remember)
-            } else if (aiOffer == null) {
-                aiOffer = runCatching { client.aiOffer() }.getOrNull()
+                val reply = runCatching { client.aiTrial(account) }.getOrNull()
+                if (store.current()?.deviceToken != account.deviceToken) return@launch
+                if (reply != null) aiQuota.remember(reply)
+                else aiQuota.current()?.takeIf { it.dayAvailable == true }?.let {
+                    aiQuota.remember(it.copy(dayAvailable = null))
+                }
+            } else {
+                val reply = runCatching { client.aiOffer() }.getOrNull()
+                if (store.current() != null) return@launch
+                aiOffer = reply
             }
             publishAiTrial()
         }

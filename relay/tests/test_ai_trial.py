@@ -89,7 +89,7 @@ def test_счёт_виден_до_первого_действия_и_после(
     ask(trial, phone["device_token"])
 
     after = trial.as_device(phone["device_token"], "GET", "/ai/quota").json()
-    assert before == {"available": True, "left": 3, "trial": 3}
+    assert before == {"available": True, "left": 3, "trial": 3, "day_available": True}
     assert after["left"] == 2
 
 
@@ -155,7 +155,11 @@ def test_дневной_предел_на_всех_держит_деньги(tmp
         ask(h, b["device_token"])
 
         busy = ask(h, a["device_token"])
+        quota = h.as_device(a["device_token"], "GET", "/ai/quota").json()
+        assert quota["left"] == 29 and quota["day_available"] is False
+        assert h.client.get("/ai/offer").json()["day_available"] is False
         clock.advance(24 * 3600)
+        assert h.as_device(a["device_token"], "GET", "/ai/quota").json()["day_available"] is True
         next_day = ask(h, a["device_token"])
 
         assert busy.status_code == 429
@@ -248,7 +252,7 @@ def test_без_ключей_у_сервера_пробы_нет(tmp_path, clock
 
 def test_предложение_пробы_видно_без_входа(trial, tmp_path, clock):
     """Человеку, который ещё не вошёл, Point говорит правду: есть ли проба и сколько в ней."""
-    assert trial.client.get("/ai/offer").json() == {"available": True, "trial": 3}
+    assert trial.client.get("/ai/offer").json() == {"available": True, "trial": 3, "day_available": True}
 
     h = _server(tmp_path / "off", clock, None)
     try:
@@ -341,3 +345,15 @@ def test_модель_выбирает_сервер_а_не_телефон():
 
     assert sent[0]["model"] == "qwen/qwen3.8-27b"
     assert sent[0]["max_tokens"] == 100
+
+
+def test_zero_daily_cap_keeps_personal_balance(tmp_path, clock):
+    h = _server(tmp_path, clock, FakeAi(), ai_trial=30, ai_daily_cap=0)
+    try:
+        a = h.sign_in(sub="fixture-zero", kind="PHONE")
+        assert h.client.get("/ai/offer").json()["day_available"] is False
+        q = h.as_device(a["device_token"], "GET", "/ai/quota").json()
+        assert q["left"] == 30 and q["day_available"] is False
+        assert ask(h, a["device_token"]).status_code == 429
+    finally:
+        h.client.__exit__(None, None, None)

@@ -110,7 +110,7 @@ class OpenAiCompatibleClient(
                 requestBody(obj, promptFor(obj, prompt)),
             )
             if (res.code !in 200..299) {
-                throw com.point.core.flow.AiServiceRefusal(provider.id, res.code, refusal(res.code, res.body))
+                throw com.point.core.flow.AiServiceRefusal(provider.id, res.code, refusal(res.code, res.body), errorType = errorType(res.body))
             }
             val answer = answerOnly(parseAnswer(res.body))
 
@@ -171,13 +171,21 @@ class OpenAiCompatibleClient(
         402 -> tr("{0}: сервис просит оплату — у этого ключа нет бесплатного доступа", provider.label)
 
         404 -> tr("{0}: сервис не знает модели {1}", provider.label, provider.model)
-        429 -> tr("{0}: {1} — попробуйте завтра", provider.label, FREE_LIMIT_SPENT)
+        429 -> if (provider.id == POINT_AI_SERVICE_ID && errorType(body) == "day_over")
+            tr("Пробные AI-действия на сегодня разобраны. Попробуйте завтра.")
+        else if (provider.id == POINT_AI_SERVICE_ID)
+            tr("Пробные AI-действия сейчас недоступны.")
+        else tr("{0}: {1} — попробуйте завтра", provider.label, FREE_LIMIT_SPENT)
         in 500..599 -> tr("{0}: сервис сейчас не отвечает", provider.label)
 
         // Безликое «сервис отказал» уже стоило раскопок (живой прогон владельца 01.09.2026):
         // сервис называет причину сам — его слова и выходят человеку.
         else -> "${provider.label}: ${serviceWords(body) ?: "сервис отказал"}"
     }
+
+    private fun errorType(body: String): String? = runCatching {
+        JSONObject(body).getJSONObject("error").optString("type").takeIf { it.isNotBlank() }
+    }.getOrNull()
 
     /** Причина словами сервиса: OpenAI-совместимые кладут её в error.message. */
     private fun serviceWords(body: String): String? = runCatching {

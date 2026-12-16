@@ -82,7 +82,7 @@ class AiTrialOnPcTest {
         pc.refreshAiTrial()
 
         assertEquals(AiTrialOffer(signedIn = false, left = 30, trial = 30), pc.aiTrial.value)
-        assertEquals("предложение спрашивается у сервера один раз", 1, server.offerAsked)
+        assertEquals("предложение освежается при каждом запросе", 2, server.offerAsked)
     }
 
     @Test
@@ -123,5 +123,22 @@ class AiTrialOnPcTest {
         pc.publishAiTrial()
 
         assertEquals(6, pc.aiTrial.value?.left)
+    }
+    @Test
+    fun `daily availability recovers without losing personal balance`() {
+        val server = Server(quota = PointAiTrial(true, 7, 30, dayAvailable = false))
+        val pc = account(stored = signedIn, server = server)
+        pc.refreshAiTrial()
+        assertEquals(7, pc.aiTrial.value?.left)
+        assertEquals(false, pc.aiTrial.value?.dayAvailable)
+        assertEquals(false, quota.usable(true))
+        server.quota = PointAiTrial(true, 7, 30, dayAvailable = true)
+        pc.refreshAiTrial()
+        assertEquals(true, quota.usable(true))
+        server.quota = null
+        pc.refreshAiTrial()
+        assertEquals(null, pc.aiTrial.value?.dayAvailable)
+        assertEquals(7, pc.aiTrial.value?.left)
+        assertEquals(false, quota.usable(true))
     }
 }

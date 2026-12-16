@@ -105,6 +105,28 @@ class PointAiTrialTest {
     }
 
     @Test
+    fun `daily cap preserves personal balance and fresh quota restores access`() = runTest {
+        val q = quota(7)
+        val trial = client(http(429, """{"error":{"type":"day_over","message":"fixture"}}"""), q)
+        val error = runCatching { trial.run(textObj, "test") }.exceptionOrNull()
+        assertTrue(error?.message.orEmpty().contains("AI"))
+        assertEquals(7, q.current()?.left)
+        assertEquals(false, q.current()?.dayAvailable)
+        assertFalse(trial.configured)
+        q.remember(q.current()!!.copy(dayAvailable = true))
+        assertTrue(trial.configured)
+    }
+
+    @Test
+    fun `unrelated 429 does not claim daily cap`() = runTest {
+        val q = quota(7)
+        val trial = client(http(429, """{"error":{"type":"rate_limit","message":"fixture"}}"""), q)
+        runCatching { trial.run(textObj, "test") }
+        assertEquals(7, q.current()?.left)
+        assertTrue(trial.configured)
+    }
+
+    @Test
     fun `обещание пробы — не учится на присланном, и режим приватности его слушается`() {
         val privacy = promiseOfService(POINT_AI_SERVICE_ID)
 

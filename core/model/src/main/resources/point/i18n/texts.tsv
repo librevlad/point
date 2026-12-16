@@ -1470,3 +1470,7 @@ Whisper слушает по ключу Groq	Whisper слухає за ключе
 В запросе нет букв или цифр	У запиті немає літер або цифр	The query has no letters or digits
 Вопрос отменён	Питання скасовано	Question cancelled
 Нужен ответ на вопрос на устройстве, где запущено действие	Потрібна відповідь на запитання на пристрої, де запущено дію	Answer the question on the device that started the action
+Пробные AI-действия на сегодня разобраны. Ваш остаток: {0} из {1}	Пробні AI-дії на сьогодні вичерпано. Ваш залишок: {0} з {1}	Today's AI trial capacity is used up. Your remaining actions: {0} of {1}
+Доступность пробы AI пока не подтверждена. Ваш остаток: {0} из {1}	Доступність проби AI ще не підтверджено. Ваш залишок: {0} з {1}	AI trial availability is not confirmed yet. Your remaining actions: {0} of {1}
+Пробные AI-действия на сегодня разобраны. Попробуйте завтра.	Пробні AI-дії на сьогодні вичерпано. Спробуйте завтра.	Today's AI trial capacity is used up. Try again tomorrow.
+Пробные AI-действия сейчас недоступны.	Пробні AI-дії зараз недоступні.	AI trial actions are currently unavailable.

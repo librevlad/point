@@ -26,7 +26,7 @@ val POINT_AI_PRIVACY: ReaderPrivacy
     get() = ReaderPrivacy(where = "Point", promise = ReaderPromise.NO_TRAINING)
 
 /** Что сервер сказал о пробе: есть ли она у него вообще и сколько действий осталось. */
-data class PointAiTrial(val available: Boolean, val left: Int, val trial: Int)
+data class PointAiTrial(val available: Boolean, val left: Int, val trial: Int, val dayAvailable: Boolean? = true)
 
 /** Память о пробе: спрашивается у сервера при его ответе о круге, а не перед каждым действием. */
 interface PointAiQuota {
@@ -42,7 +42,7 @@ class MemoryPointAiQuota : PointAiQuota {
 
 /** Проба доступна: человек в аккаунте, у сервера есть ключи и действия ещё остались. */
 fun PointAiQuota.usable(signedIn: Boolean): Boolean =
-    signedIn && current()?.let { it.available && it.left > 0 } == true
+    signedIn && current()?.let { it.available && it.left > 0 && it.dayAvailable == true } == true
 
 val POINT_AI_TRIAL_OVER: String
     get() = tr("Пробные AI-действия кончились — {0}", AI_KEY_HINT)
@@ -97,6 +97,9 @@ class PointAiLlmClient(
                 quota.current()?.let { quota.remember(it.copy(left = 0)) }
                 throw AiServiceRefusal(POINT_AI_SERVICE_ID, 402, POINT_AI_TRIAL_OVER)
             }
+            if (e.status == 429 && e.errorType == "day_over") {
+                quota.current()?.let { quota.remember(it.copy(dayAvailable = false)) }
+            }
             throw e
         }
         quota.current()?.let { quota.remember(it.copy(left = (it.left - 1).coerceAtLeast(0))) }
@@ -111,18 +114,22 @@ class PointAiLlmClient(
  * AI-действия даром. Предложение показывается, только когда сервер сам сказал, что проба есть:
  * обещать то, чего нет, нельзя.
  */
-data class AiTrialOffer(val signedIn: Boolean, val left: Int, val trial: Int)
+data class AiTrialOffer(val signedIn: Boolean, val left: Int, val trial: Int, val dayAvailable: Boolean? = true)
 
 /** [quota] — ответ сервера вошедшему, [offer] — без входа. `null` — пробы нет или о ней не знаем. */
 fun aiTrialOfferOf(signedIn: Boolean, quota: PointAiTrial?, offer: PointAiTrial?): AiTrialOffer? =
     if (signedIn) {
-        quota?.takeIf { it.available && it.trial > 0 }?.let { AiTrialOffer(true, it.left, it.trial) }
+        quota?.takeIf { it.available && it.trial > 0 }?.let { AiTrialOffer(true, it.left, it.trial, it.dayAvailable) }
     } else {
-        offer?.takeIf { it.available && it.trial > 0 }?.let { AiTrialOffer(false, it.trial, it.trial) }
+        offer?.takeIf { it.available && it.trial > 0 }?.let { AiTrialOffer(false, it.trial, it.trial, it.dayAvailable) }
     }
 
 fun aiTrialTitle(offer: AiTrialOffer): String = when {
     !offer.signedIn -> tr("Войти и проверить доступность пробы AI")
+    offer.left > 0 && offer.dayAvailable == false ->
+        tr("Пробные AI-действия на сегодня разобраны. Ваш остаток: {0} из {1}", offer.left, offer.trial)
+    offer.left > 0 && offer.dayAvailable == null ->
+        tr("Доступность пробы AI пока не подтверждена. Ваш остаток: {0} из {1}", offer.left, offer.trial)
     offer.left > 0 -> tr("Пробных AI-действий осталось: {0} из {1}", offer.left, offer.trial)
     else -> tr("Пробные AI-действия кончились — дальше нужен свой ключ")
 }

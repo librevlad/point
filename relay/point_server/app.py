@@ -858,9 +858,13 @@ def create_app(
         return JSONResponse({"error": {"type": code, "message": message}}, status_code=status)
 
     @app.get("/ai/offer")
-    def ai_offer(d: Deps = Depends(deps)):
+    def ai_offer(conn: sqlite3.Connection = Depends(conn_of), d: Deps = Depends(deps)):
         """Есть ли проба и на сколько действий — без входа: по нему телефон честно зовёт войти."""
-        return {"available": d.ai.available, "trial": d.settings.ai_trial}
+        return {"available": d.ai.available, "trial": d.settings.ai_trial, "day_available": ai_day_available(conn, d)}
+
+    def ai_day_available(conn: sqlite3.Connection, d: Deps) -> bool:
+        day = time.strftime("%Y-%m-%d", time.gmtime(d.now()))
+        return store.ai_day_used(conn, day) < d.settings.ai_daily_cap
 
     @app.get("/ai/quota")
     def ai_quota(
@@ -869,7 +873,7 @@ def create_app(
         d: Deps = Depends(deps),
     ):
         left = max(0, d.settings.ai_trial - store.ai_used(conn, me.user_id))
-        return {"available": d.ai.available, "left": left, "trial": d.settings.ai_trial}
+        return {"available": d.ai.available, "left": left, "trial": d.settings.ai_trial, "day_available": ai_day_available(conn, d)}
 
     @app.post("/ai/v1/chat/completions")
     def ai_chat(

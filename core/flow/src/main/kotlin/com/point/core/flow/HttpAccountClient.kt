@@ -171,6 +171,7 @@ class HttpAccountClient(
             available = json.bool("available") ?: false,
             left = json.long("left")?.toInt() ?: 0,
             trial = json.long("trial")?.toInt() ?: 0,
+            dayAvailable = json.bool("day_available"),
         )
     }
 
@@ -179,7 +180,7 @@ class HttpAccountClient(
         if (reply.status != 200) return@io null
         val json = parseJson(reply.body ?: "")
         val trial = json.long("trial")?.toInt() ?: 0
-        PointAiTrial(available = json.bool("available") ?: false, left = trial, trial = trial)
+        PointAiTrial(available = json.bool("available") ?: false, left = trial, trial = trial, dayAvailable = json.bool("day_available"))
     }
 
     private class Reply(val status: Int?, val body: String?)

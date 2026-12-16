@@ -38,6 +38,7 @@ class AiServiceRefusal(
     val status: Int?,
     message: String,
     val serviceSaid: String? = null,
+    val errorType: String? = null,
 ) : IllegalStateException(message)
 
 val KEY_NOT_ACCEPTED: String get() = tr("ключ не принят")
