@@ -59,23 +59,21 @@ class ShownOrderFollowsKnowledgeTest {
     )
 
     @Test
-    fun `«Скан» у прочитанного снимка поднимается и в показанном списке`() {
+    fun `scan follows page contour rather than text in shown list`() {
         val st = window(desktopCapabilities())
-
         val plain = st.actionsFor(photo()).map { it.bubble!!.capabilityId }
-        val read = st.actionsFor(photo(Feature.HAS_TEXT)).map { it.bubble!!.capabilityId }
-
-        assertTrue(
-            "знание о тексте не подняло «Скан»: было ${plain.indexOf(ScanCapability.ID)}, стало ${read.indexOf(ScanCapability.ID)}",
-            read.indexOf(ScanCapability.ID) < plain.indexOf(ScanCapability.ID),
-        )
+        val chat = st.actionsFor(photo(Feature.HAS_TEXT)).map { it.bubble!!.capabilityId }
+        val paper = st.actionsFor(photo(Feature.HAS_TEXT, Feature.HAS_PAGE_CONTOUR)).map { it.bubble!!.capabilityId }
+        assertTrue(chat.contains(ScanCapability.ID))
+        assertEquals(plain.indexOf(ScanCapability.ID), chat.indexOf(ScanCapability.ID))
+        assertTrue(paper.indexOf(ScanCapability.ID) < chat.indexOf(ScanCapability.ID))
     }
 
     @Test
     fun `свои двери показаны ровно в порядке реестра`() {
         val st = window(desktopCapabilities())
 
-        listOf(photo(), photo(Feature.HAS_TEXT)).forEach { item ->
+        listOf(photo(), photo(Feature.HAS_TEXT), photo(Feature.HAS_PAGE_CONTOUR)).forEach { item ->
             assertEquals(
                 st.bubblesFor(item).map { it.capabilityId },
                 st.actionsFor(item).map { it.bubble!!.capabilityId },
