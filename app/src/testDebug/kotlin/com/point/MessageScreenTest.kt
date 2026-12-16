@@ -90,14 +90,17 @@ class MessageScreenTest {
                 com.point.executors.PcRealizer(links, com.point.core.flow.RelayPcTransport(rpc), store).perform(input, null)
             } as com.point.core.model.ActionResult.Failure
             assertEquals("HTTP POST count, result: ${result.reason}", 2, posts.get())
-            assertEquals(words, result.reason)
+            val expected = com.point.core.flow.pcUnreachableText(com.point.core.flow.PcUnreachable.SERVER_FULL)
+            assertEquals(expected, result.reason)
+            assertTrue(result.reason != words)
             compose.setContent {
                 PointHost(
                     state = FlowUiState(message = result.reason, messageOutcome = Outcome.FAILED),
                     onBubble = {}, onSubmitInput = {}, onCancelInput = {},
                 )
             }
-            compose.onNodeWithText(words).assertExists()
+            compose.onNodeWithText(expected).assertExists()
+            compose.onNodeWithText(words).assertDoesNotExist()
             compose.onNodeWithText(com.point.core.flow.pcUnreachableText(com.point.core.flow.PcUnreachable.SERVER_SILENT)).assertDoesNotExist()
         } finally {
             server.close()

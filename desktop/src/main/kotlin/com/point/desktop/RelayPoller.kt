@@ -226,13 +226,13 @@ class RelayPoller(
             result = mailbox.postResult(peer.deviceId, sealed)
         }
         if (result.code != 200) {
-            val why = result.message ?: com.point.core.flow.pcUnreachableText(when (result.code) {
+            val why = com.point.core.flow.pcRefusalText(when (result.code) {
                 503 -> com.point.core.flow.PcUnreachable.SERVER_BUSY
                 507 -> com.point.core.flow.PcUnreachable.SERVER_FULL
                 413 -> com.point.core.flow.PcUnreachable.TOO_BIG
                 Mailbox.NETWORK -> com.point.core.flow.PcUnreachable.SERVER_SILENT
                 else -> com.point.core.flow.PcUnreachable.SERVER_REFUSED
-            })
+            }, result.message)
             log("ответ телефону не доставлен: $why")
             runCatching { onLost(tr("Ответ телефону не доставлен: {0}", why)) }
         }

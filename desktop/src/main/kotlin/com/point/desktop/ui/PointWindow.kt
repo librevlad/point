@@ -451,14 +451,23 @@ internal val DEVICES_NOT_LINKED: String get() = tr("устройства не п
 @Composable
 internal fun WindowMessage(state: DesktopState, modifier: Modifier = Modifier) {
     val message by state.message.collectAsState()
+    val failure by state.failureNotice.collectAsState()
+    val working by state.working.collectAsState()
     message?.let { text ->
-        LaunchedEffect(text) {
+        val notice = failure?.takeIf { it.text == text }
+        LaunchedEffect(text, notice) {
+            if (notice != null) return@LaunchedEffect
             // Срок жизни плашки назван один раз рядом со сроком досмотра стука (#1108): правда про
             // телефон обязана успеть встать на место строки «ждёт телефона», пока та ещё на экране.
             kotlinx.coroutines.delay(com.point.desktop.MESSAGE_LIVES_MS)
             state.dismissMessage()
         }
-        MessageBar(text, onDismiss = { state.dismissMessage() }, modifier = modifier.widthIn(max = 560.dp))
+        MessageBar(
+            text, onDismiss = { state.dismissMessage() }, modifier = modifier.widthIn(max = 560.dp),
+            persistent = notice != null,
+            onRetry = if (notice?.retryObjectId != null) ({ state.retryMessage() }) else null,
+            retryEnabled = working == null,
+        )
     }
 }
 

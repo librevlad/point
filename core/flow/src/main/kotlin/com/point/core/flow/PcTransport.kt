@@ -160,6 +160,12 @@ fun pcUnreachableText(why: PcUnreachable): String = when (why) {
     PcUnreachable.NO_NETWORK -> NO_NETWORK_TEXT
 }
 
+/** Known relay failures are localized; unknown refusals retain the server's explanation. */
+fun pcRefusalText(why: PcUnreachable, serverMessage: String?): String = when (why) {
+    PcUnreachable.SERVER_REFUSED -> serverMessage?.takeIf { it.isNotBlank() } ?: pcUnreachableText(why)
+    else -> pcUnreachableText(why)
+}
+
 val PC_DEVICE_REVOKED: String get() = tr("Это устройство отключили от аккаунта. Войдите заново.")
 
 sealed interface PcActionOutcome {

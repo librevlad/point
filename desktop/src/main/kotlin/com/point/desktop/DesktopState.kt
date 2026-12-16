@@ -170,6 +170,10 @@ class DesktopState(
     private val _messageFlow = MutableStateFlow<String?>(null)
     val message: StateFlow<String?> = _messageFlow.asStateFlow()
 
+    data class FailureNotice(val text: String, val retryObjectId: String? = null)
+    private val _failureNotice = MutableStateFlow<FailureNotice?>(null)
+    val failureNotice = _failureNotice.asStateFlow()
+
     /**
      * О каком объекте сказано то, что стоит на плашке сейчас (#1337).
      *
@@ -196,17 +200,41 @@ class DesktopState(
             get() = _messageFlow.value
             set(text) {
                 messageAbout = null
+                _failureNotice.value = null
                 _messageFlow.value = text
             }
 
         /** Слово про названный объект. */
         fun about(objectId: String?, text: String) {
             messageAbout = objectId
+            _failureNotice.value = null
             _messageFlow.value = text
         }
     }
 
     private val _message = Plaque()
+
+    // Only explicit pre-acceptance drop refusals offer a replay; ambiguous failures never do.
+    private fun showActionFailure(item: InboxItem, id: String, result: ActionResult.Failure, local: Boolean) {
+        val retry = local && result.recoverable &&
+            id == com.point.core.flow.capabilities.DropLinkCapability.ID.value &&
+            listOf(503, 507).any { result.reason == com.point.core.flow.serverRefusedDrop("", it) }
+        _message.about(item.obj.id, result.reason)
+        _failureNotice.value = FailureNotice(result.reason, item.obj.id.takeIf { retry })
+    }
+
+    fun retryMessage() {
+        val notice = _failureNotice.value ?: return
+        val objectId = notice.retryObjectId ?: return
+        if (_working.value != null || _message.value != notice.text) return
+        val item = _items.value.firstOrNull { it.obj.id == objectId } ?: return
+        val bubble = bubblesFor(item).firstOrNull {
+            it.capabilityId == com.point.core.flow.capabilities.DropLinkCapability.ID
+        } ?: return
+        if (!_failureNotice.compareAndSet(notice, null)) return
+        _message.value = null
+        onBubble(item, bubble)
+    }
 
     private val _clipboardText = MutableStateFlow<String?>(null)
 
@@ -746,14 +774,15 @@ class DesktopState(
         // (Конституция §4: обогащение не создаёт версию объекта; аудит 2026-08-09, блок 1.1).
         val findings = (result as? ActionResult.Done)?.findings
         if (findings != null && !findings.isEmpty) landFindings(item, findings)
-        _message.value = when {
+        if (result is ActionResult.Failure && !quiet) {
+            showActionFailure(item, id, result, stationTitle != null)
+        } else _message.value = when {
 
             // Отказ не скрывается ни на одном заходе (#1272). Тихому нужны ещё и слова про то,
             // что это было: человек ничего не нажимал, и одна голая причина ему не адресована.
             result is ActionResult.Failure && quiet ->
                 com.point.core.flow.investigationFailedNote(result.reason)
 
-            result is ActionResult.Failure -> result.reason
 
             // Про удачу тихий заход молчит: знание видно фактами, а рождённый объект — сам
             // собой, своим появлением в списке.

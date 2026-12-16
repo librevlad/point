@@ -44,8 +44,13 @@ fun tooHeavyForLink(bytes: Long): String =
     tr("Файл {0} — ссылкой отдаётся до {1}", megabytes(bytes), megabytes(MAX_DROP_BYTES))
 
 /** Сервер Point не принял файл и сказал, почему. */
-fun serverRefusedDrop(reason: String): String =
-    relayRefusalMessage(reason)?.let { tr("Сервер Point не принял файл: {0}", it) }
+fun serverRefusedDrop(reason: String, code: Int? = null): String =
+    when (code) {
+        503 -> pcUnreachableText(PcUnreachable.SERVER_BUSY)
+        507 -> pcUnreachableText(PcUnreachable.SERVER_FULL)
+        413 -> tr("Файл превышает допустимый размер — выберите файл меньшего размера.")
+        else -> relayRefusalMessage(reason)
+    }?.let { tr("Сервер Point не принял файл: {0}", it) }
         ?: tr("Сервер Point не принял файл")
 
 /** A bounded structured message, never protocol JSON or an HTML error page. */
