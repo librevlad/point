@@ -441,6 +441,7 @@ class SmartActionsTest {
     private fun pcRealizerIds(): Set<String> = setOf(
         "pc-open", "pc-copy", "pc-reveal", "pc-save-as", "pc-download", "pc-to-phone", "pc-print",
         "pc-open-link", "transcribe",
+        com.point.core.flow.PageContourRealizer { false }.capabilityId.value,
 
         // Сканированный PDF читается и на ПК (#1014): страницы pdfbox + облачное чтение.
         "read-document",
