@@ -1,6 +1,9 @@
 package com.point.core.flow
 
 import com.point.core.model.ActionYield
+import com.point.core.model.ActionResult
+import com.point.core.model.Findings
+import com.point.core.model.PointObject
 import com.point.core.model.CapabilityId
 import com.point.core.model.Feature
 import com.point.core.model.ObjectKind
@@ -18,10 +21,9 @@ class ScanCapability : Capability {
     override val icon = "scan"
     override val meta = CapabilityMeta(latency = Latency.FAST)
 
-    // Прочитанный снимок — это бумага или экран с текстом, и главное превращение у него скан
-    // (#1044): на корпусе владельца «Скан» у фото документов прятался за «Показать ещё».
-    // Выше остаются только действия над выделенной человеком областью.
-    override fun priority(state: ObjectState) = if (state.has(Feature.HAS_TEXT)) READ_PAGE_PRIORITY else meta.priority
+    // Текст бывает и на экране. Только уверенный контур листа поднимает «Скан»;
+    // без него действие остаётся доступным на обычном месте.
+    override fun priority(state: ObjectState) = if (state.has(Feature.HAS_PAGE_CONTOUR)) READ_PAGE_PRIORITY else meta.priority
     override fun label(state: ObjectState) = tr("Скан")
     override fun accepts(state: ObjectState) = state.kind == ObjectKind.IMAGE
     override fun produces(state: ObjectState) = ObjectState(ObjectKind.IMAGE)
@@ -33,6 +35,30 @@ class ScanCapability : Capability {
         val ID = CapabilityId("scan")
         private const val READ_PAGE_PRIORITY = 14
     }
+}
+
+/** Local, background-only evidence for ranking; it never creates a new object. */
+class PageContourCapability : Capability {
+    override val id = ID
+    override val icon = ""
+    // A ranking-only finding opens no new bubbles, so do not declare mayYield: the
+    // slow-wave discovery filter would otherwise skip this question entirely.
+    override val meta = CapabilityMeta(investigation = true, latency = Latency.SLOW, localOnly = true)
+    override fun label(state: ObjectState) = ""
+    override fun accepts(state: ObjectState) =
+        state.kind == ObjectKind.IMAGE && !state.has(Feature.HAS_PAGE_CONTOUR)
+    override fun produces(state: ObjectState) = state
+    companion object { val ID = CapabilityId("page-contour") }
+}
+
+class PageContourRealizer(private val detect: suspend (String) -> Boolean) : Realizer {
+    override val capabilityId = PageContourCapability.ID
+    override fun accepts(state: ObjectState) = PageContourCapability().accepts(state)
+    override suspend fun perform(input: PointObject, amendment: String?): ActionResult =
+        investigated {
+            reportStage(tr("Ищу страницу на снимке"))
+            Findings(features = if (detect(input.uri.value)) setOf(Feature.HAS_PAGE_CONTOUR) else emptySet())
+        }
 }
 
 class ScanPlusCapability : Capability {

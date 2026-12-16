@@ -54,6 +54,7 @@ class RealCapabilityInventoryTest {
         ExcelCapabilityOnPhone(aiKeysReady), ExtractAllCapabilityOnPhone(), FindCapabilityOnPhone(),
         JobReplyCapabilityOnPhone(aiKeysReady), MapCapabilityOnPhone(), MergePdfCapabilityOnPhone(),
         OpenCapability(), OpenInCapability(), OpenUrlCapability(),
+        CapabilityModule.pageContourCapability(),
         PagesCapabilityOnPhone(), PcCapability(pairedPc), PhoneAppsCapability(),
         ReadDocumentCapabilityOnPhone(),
         ReadQrCapability(), RenewPeriodCapabilityOnPhone(), ReplaceBgCapabilityOnPhone(),

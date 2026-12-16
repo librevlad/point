@@ -86,6 +86,18 @@ object OpenCvScan {
      */
     fun whiten(src: Bitmap): Bitmap = onMat(src) { rgba, scratch -> PageVision.whiten(rgba, scratch) }!!
 
+    /** Only the reduced-frame contour detector; no warp, whitening or image output. */
+    fun hasPageContour(src: Bitmap): Boolean {
+        val rgba = Mat()
+        val scratch = mutableListOf(rgba)
+        try {
+            Utils.bitmapToMat(src, rgba)
+            return PageVision.hasPageContour(rgba, scratch)
+        } finally {
+            scratch.forEach { it.release() }
+        }
+    }
+
     /** Кадр — в матрицу, ответ — обратно в картинку; все матрицы освобождаются здесь. */
     private inline fun onMat(src: Bitmap, work: (Mat, MutableList<Mat>) -> Mat?): Bitmap? {
         val rgba = Mat()
