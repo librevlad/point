@@ -48,7 +48,9 @@ class DesktopDropLink(
                 )
             }
 
-            runCatching {
+            for (attempt in 0..1) {
+                var retryAfter: Long? = null
+                val result = runCatching {
                 val connection = (URL("$base/d").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     doOutput = true
@@ -72,15 +74,25 @@ class DesktopDropLink(
                     runCatching { connection.errorStream?.readBytes()?.decodeToString()?.trim() }
                         .getOrNull().orEmpty()
                 }
+                retryAfter = com.point.core.flow.relayBusyRetrySeconds(code, answer, connection.getHeaderField("Retry-After"))
                 connection.disconnect()
                 when {
-                    code !in 200..299 -> DropOutcome.Refused(com.point.core.flow.serverRefusedDrop(answer))
+                    code !in 200..299 -> DropOutcome.Refused(com.point.core.flow.serverRefusedDrop(answer, code))
                     answer.isBlank() -> DropOutcome.Refused(com.point.core.flow.serverRefusedDrop(""))
                     else -> DropOutcome.Given("$base/d/$answer")
                 }
 
                 // Сорвалось по дороге — это видно по чужому отказу и не больше (#1237).
-            }.getOrElse { DropOutcome.Refused(com.point.core.flow.CONNECTION_LOST_TEXT) }
+                }.getOrElse { DropOutcome.Refused(com.point.core.flow.CONNECTION_LOST_TEXT) }
+                val seconds = retryAfter
+                if (attempt == 0 && seconds != null) {
+                    com.point.core.flow.reportStage(com.point.core.model.tr("Сервер Point занят — повтор через {0} с", seconds))
+                    kotlinx.coroutines.delay(seconds * 1000)
+                } else {
+                    return@withContext result
+                }
+            }
+            error("unreachable retry loop")
         }
 
     private companion object {

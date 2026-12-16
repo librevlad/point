@@ -34,7 +34,7 @@ class RelayPcTransport(
             is RelayRpcClient.Asked.Answer -> sentFrom(asked)
             RelayRpcClient.Asked.Parked -> PcSendOutcome.Parked
             RelayRpcClient.Asked.Rejected -> PcSendOutcome.Rejected
-            is RelayRpcClient.Asked.Failed -> PcSendOutcome.Unreachable(asked.why.name, asked.why)
+            is RelayRpcClient.Asked.Failed -> PcSendOutcome.Unreachable(asked.why.name, asked.why, asked.serverMessage)
         }
     }
 

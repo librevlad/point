@@ -166,6 +166,17 @@ class MailboxTest {
         assertNull(letterAgeMs("99999999999999999999999999-aa", 1L))
     }
 
+    @Test
+    fun `only an explicit busy refusal is retryable and storage is not size`() {
+        val busy = """{"detail":{"error":"busy","message":"try later"}}"""
+        assertEquals(30L, relayBusyRetrySeconds(503, busy, "30"))
+        assertEquals("try later", relayRefusalMessage(busy))
+        assertNull(relayBusyRetrySeconds(503, "<html>bad gateway</html>", "30"))
+        assertNull(relayBusyRetrySeconds(503, busy, "999"))
+        assertNull(relayBusyRetrySeconds(507, busy, "30"))
+        assertTrue(pcUnreachableText(PcUnreachable.SERVER_FULL) != pcUnreachableText(PcUnreachable.TOO_BIG))
+    }
+
     private companion object {
 
         const val HOUR = 60L * 60 * 1000

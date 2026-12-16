@@ -27,7 +27,9 @@ class PhoneToPcTest {
     private val known = mutableSetOf("d-phone", "d-pc")
 
     @Volatile private var refuseAll = false
-    @Volatile private var tooBig = false
+    @Volatile private var refusalCode = 0
+    @Volatile private var busyOnce = false
+    @Volatile private var postCount = 0
 
     @Before
     fun up() {
@@ -87,7 +89,17 @@ class PhoneToPcTest {
                 socket.reply(200)
             }
             method == "POST" -> {
-                if (tooBig) return socket.reply(507)
+                postCount++
+                if (busyOnce) {
+                    busyOnce = false
+                    return socket.reply(503, """{"detail":{"error":"busy","message":"Try later"}}""".toByteArray(),
+                        mapOf("Retry-After" to "0"))
+                }
+                if (refusalCode != 0) {
+                    val error = if (refusalCode == 507) "full" else "too_big"
+                    val message = if (refusalCode == 507) "No storage left" else "Object too large"
+                    return socket.reply(refusalCode, """{"detail":{"error":"$error","message":"$message"}}""".toByteArray())
+                }
                 val id = "b-" + System.nanoTime()
                 box += id to body
                 socket.reply(200, id.toByteArray())
@@ -308,12 +320,30 @@ class PhoneToPcTest {
     }
 
     @Test
-    fun `место на сервере кончилось — это про размер, а не про доступность`() {
-        tooBig = true
+    fun `storage refusal is not a size or network refusal`() {
+        refusalCode = 507
+        val outcome = runBlocking { phone(waitSeconds = 1).send(pc, objectOnPhone(), "чек.txt", emptyMap()) } as PcSendOutcome.Unreachable
+        assertEquals(PcUnreachable.SERVER_FULL, outcome.why)
+        assertEquals("No storage left", outcome.serverMessage)
+        assertEquals(1, postCount)
+    }
 
+    @Test
+    fun `size refusal is distinct from storage refusal`() {
+        refusalCode = 413
+        val outcome = runBlocking { phone(waitSeconds = 1).send(pc, objectOnPhone(), "чек.txt", emptyMap()) } as PcSendOutcome.Unreachable
+        assertEquals(PcUnreachable.TOO_BIG, outcome.why)
+        assertEquals("Object too large", outcome.serverMessage)
+        assertEquals(1, postCount)
+    }
+
+    @Test
+    fun `explicit busy refusal retries exactly once and parks one letter`() {
+        busyOnce = true
         val outcome = runBlocking { phone(waitSeconds = 1).send(pc, objectOnPhone(), "чек.txt", emptyMap()) }
-
-        assertEquals(PcUnreachable.TOO_BIG, (outcome as PcSendOutcome.Unreachable).why)
+        assertEquals(PcSendOutcome.Parked, outcome)
+        assertEquals(2, postCount)
+        assertEquals(1, boxes["d-pc"]?.size)
     }
 
     @Test

@@ -253,7 +253,7 @@ class RemotePcRealizer(
 
             PcSendOutcome.Rejected -> ActionResult.Failure(PC_DEVICE_REVOKED, recoverable = true)
             is PcSendOutcome.Unreachable ->
-                ActionResult.Failure(pcUnreachableText(outcome.why), recoverable = true)
+                ActionResult.Failure(com.point.core.flow.pcRefusalText(outcome.why, outcome.serverMessage), recoverable = true)
         }
     }
 }

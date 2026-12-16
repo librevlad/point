@@ -35,16 +35,36 @@ class Mailbox(
         val serverNowMs: Long? = null,
     )
 
-    fun post(deviceId: String, blob: ByteArray): Int = runCatching {
+    data class PostResult(val code: Int, val message: String? = null, val retryAfterSeconds: Long? = null)
+
+    fun post(deviceId: String, blob: ByteArray): Int = postResult(deviceId, blob).code
+
+    fun postResult(deviceId: String, blob: ByteArray): PostResult = runCatching {
         val c = open("$base/mbx/$deviceId")
-        c.requestMethod = "POST"
-        c.doOutput = true
-        c.setFixedLengthStreamingMode(blob.size)
-        c.outputStream.use { it.write(blob) }
-        val code = c.responseCode
-        c.disconnect()
-        code
-    }.getOrElse { NETWORK }
+        try {
+            c.requestMethod = "POST"
+            c.doOutput = true
+            c.setFixedLengthStreamingMode(blob.size)
+            c.outputStream.use { it.write(blob) }
+            val code = c.responseCode
+            val body = if (code >= 400) runCatching {
+                c.errorStream?.bufferedReader()?.use { reader ->
+                    val buffer = CharArray(16_385)
+                    var count = 0
+                    while (count < buffer.size) {
+                        val n = reader.read(buffer, count, buffer.size - count)
+                        if (n <= 0) break
+                        count += n
+                    }
+                    String(buffer, 0, count)
+                }
+            }.getOrNull().orEmpty() else ""
+            val retry = relayBusyRetrySeconds(code, body, c.getHeaderField("Retry-After"))
+            PostResult(code, relayRefusalMessage(body), retry)
+        } finally {
+            c.disconnect()
+        }
+    }.getOrElse { PostResult(NETWORK) }
 
     /**
      * Забрать одно письмо. Приём подтверждается только после того, как [keep]
