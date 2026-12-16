@@ -1340,12 +1340,10 @@ class FlowViewModel @Inject constructor(
         val account = accountFlow.current()
         viewModelScope.launch(ioDispatcher) {
             if (account != null) {
+                val stamp = accountParts.aiQuota.beginRefresh()
                 val reply = runCatching { accountParts.client.aiTrial(account) }.getOrNull()
                 if (accountFlow.current()?.deviceToken != account.deviceToken) return@launch
-                if (reply != null) accountParts.aiQuota.remember(reply)
-                else accountParts.aiQuota.current()?.takeIf { it.dayAvailable == true }?.let {
-                    accountParts.aiQuota.remember(it.copy(dayAvailable = null))
-                }
+                accountParts.aiQuota.finishRefresh(stamp, reply)
             } else {
                 val reply = runCatching { accountParts.client.aiOffer() }.getOrNull()
                 if (accountFlow.current() != null) return@launch

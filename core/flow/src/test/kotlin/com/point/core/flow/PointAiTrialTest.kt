@@ -183,4 +183,29 @@ class PointAiTrialTest {
 
         assertTrue("PDF ушёл в пробу: ${trialCalls.map { it.url }}", trialCalls.isEmpty())
     }
+    @Test
+    fun `late quota reply cannot undo day over refusal`() = runTest {
+        val q = quota(7)
+        val old = q.current()!!
+        val stamp = q.beginRefresh()
+        val trial = client(http(429, """{"error":{"type":"day_over","message":"fixture"}}"""), q)
+        runCatching { trial.run(textObj, "test") }
+        q.finishRefresh(stamp, old)
+        assertEquals(false, q.current()?.dayAvailable)
+        assertEquals(7, q.current()?.left)
+        q.finishRefresh(q.beginRefresh(), old)
+        assertTrue(trial.configured)
+    }
+
+    @Test
+    fun `out of order refresh cannot overwrite newer quota`() {
+        val q = quota(7)
+        val old = q.current()!!
+        val first = q.beginRefresh()
+        val second = q.beginRefresh()
+        q.finishRefresh(second, old.copy(left = 6, dayAvailable = false))
+        q.finishRefresh(first, old)
+        assertEquals(6, q.current()?.left)
+        assertEquals(false, q.current()?.dayAvailable)
+    }
 }

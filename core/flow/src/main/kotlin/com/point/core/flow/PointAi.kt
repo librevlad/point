@@ -32,12 +32,26 @@ data class PointAiTrial(val available: Boolean, val left: Int, val trial: Int, v
 interface PointAiQuota {
     fun current(): PointAiTrial?
     fun remember(trial: PointAiTrial)
+    /** A newer refresh or action invalidates the earlier response. */
+    fun beginRefresh(): Long
+    fun finishRefresh(stamp: Long, trial: PointAiTrial?)
 }
 
 class MemoryPointAiQuota : PointAiQuota {
     @Volatile private var value: PointAiTrial? = null
+    private var generation = 0L
     override fun current(): PointAiTrial? = value
-    override fun remember(trial: PointAiTrial) { value = trial }
+    @Synchronized override fun remember(trial: PointAiTrial) {
+        generation++
+        value = trial
+    }
+    @Synchronized override fun beginRefresh(): Long = ++generation
+    @Synchronized override fun finishRefresh(stamp: Long, trial: PointAiTrial?) {
+        if (stamp != generation) return
+        generation++
+        if (trial != null) value = trial
+        else if (value?.dayAvailable == true) value = value?.copy(dayAvailable = null)
+    }
 }
 
 /** Проба доступна: человек в аккаунте, у сервера есть ключи и действия ещё остались. */
@@ -94,15 +108,15 @@ class PointAiLlmClient(
             // 402 — пробные действия кончились: дальше только свой ключ. Память об этом
             // нужна сразу, иначе следующее действие снова пошло бы на сервер за отказом.
             if (e.status == 402) {
-                quota.current()?.let { quota.remember(it.copy(left = 0)) }
+                if (account()?.deviceToken == pass) quota.current()?.let { quota.remember(it.copy(left = 0)) }
                 throw AiServiceRefusal(POINT_AI_SERVICE_ID, 402, POINT_AI_TRIAL_OVER)
             }
             if (e.status == 429 && e.errorType == "day_over") {
-                quota.current()?.let { quota.remember(it.copy(dayAvailable = false)) }
+                if (account()?.deviceToken == pass) quota.current()?.let { quota.remember(it.copy(dayAvailable = false)) }
             }
             throw e
         }
-        quota.current()?.let { quota.remember(it.copy(left = (it.left - 1).coerceAtLeast(0))) }
+        if (account()?.deviceToken == pass) quota.current()?.let { quota.remember(it.copy(left = (it.left - 1).coerceAtLeast(0))) }
         return result
     }
 }

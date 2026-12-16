@@ -92,12 +92,10 @@ class DesktopAccount(
         val account = store.current()
         scope.launch {
             if (account != null) {
+                val stamp = aiQuota.beginRefresh()
                 val reply = runCatching { client.aiTrial(account) }.getOrNull()
                 if (store.current()?.deviceToken != account.deviceToken) return@launch
-                if (reply != null) aiQuota.remember(reply)
-                else aiQuota.current()?.takeIf { it.dayAvailable == true }?.let {
-                    aiQuota.remember(it.copy(dayAvailable = null))
-                }
+                aiQuota.finishRefresh(stamp, reply)
             } else {
                 val reply = runCatching { client.aiOffer() }.getOrNull()
                 if (store.current() != null) return@launch
