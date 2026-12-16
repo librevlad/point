@@ -7,6 +7,9 @@ import com.point.core.model.ActionResult
 import com.point.core.model.PointObject
 import com.point.core.model.ScratchRef
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import com.point.core.model.tr
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -60,5 +63,18 @@ class ScanLeadsReadPageTest {
         assertTrue(Feature.HAS_PAGE_CONTOUR in positive.findings!!.features)
         assertFalse(Feature.HAS_PAGE_CONTOUR in negative.findings!!.features)
         assertTrue(positive.findings!!.objects.isEmpty())
+    }
+    @Test
+    fun `page contour reports its localized stage before detection`() = runBlocking {
+        val photo = PointObject("fixture", "image/png", ScratchRef("synthetic.png"), ObjectState(ObjectKind.IMAGE))
+        val stages = mutableListOf<String>()
+        val result = withContext(ActionProgress { stages.add(it) }) {
+            PageContourRealizer {
+                assertEquals(listOf(tr("Ищу страницу на снимке")), stages)
+                false
+            }.perform(photo, null)
+        }
+        assertTrue(result is ActionResult.Done)
+        assertEquals(1, stages.size)
     }
 }

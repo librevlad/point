@@ -56,6 +56,7 @@ class PageContourRealizer(private val detect: suspend (String) -> Boolean) : Rea
     override fun accepts(state: ObjectState) = PageContourCapability().accepts(state)
     override suspend fun perform(input: PointObject, amendment: String?): ActionResult =
         investigated {
+            reportStage(tr("Ищу страницу на снимке"))
             Findings(features = if (detect(input.uri.value)) setOf(Feature.HAS_PAGE_CONTOUR) else emptySet())
         }
 }
