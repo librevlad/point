@@ -36,7 +36,8 @@ fun entityDelta(
     // ML Kit) отбрасывается целиком — расширение до строки лишь усиливало ошибку;
     // настоящий адрес в тексте найдёт правило-читатель (addressFacts) ниже.
     val fromOcr = source_ == com.point.core.model.Provenance.OCR ||
-        source.metadata.containsKey(META_OCR_ATOMS_REF)
+        source.metadata.containsKey(META_OCR_ATOMS_REF) ||
+        source.metadata.containsKey(META_OCR_TEXT_REF)
     val meaningful = entities.filter { !fromOcr || it.isPlausibleOcrEmail() }.filterNot {
         it.type == com.point.core.flow.EntityType.DATE_TIME && it.isBareClock()
     }.filterNot { e ->

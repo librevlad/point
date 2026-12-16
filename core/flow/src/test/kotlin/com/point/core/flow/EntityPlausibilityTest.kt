@@ -118,6 +118,38 @@ class EntityPlausibilityTest {
     }
 
     @Test
+    fun `OCR text sidecar rejects invalid email without atoms`() {
+        val input = com.point.core.model.PointObject(
+            "scan", "image/png", com.point.core.model.ValueRef("scan.png"),
+            com.point.core.model.ObjectState(com.point.core.model.ObjectKind.IMAGE),
+            metadata = mapOf(META_OCR_TEXT_REF to "fixture.txt"),
+        )
+        val bad = Entity(EntityType.EMAIL, "З@р.рец.страв")
+        val rejected = entityDelta(input, listOf(bad), bad.value)
+        assertFalse(com.point.core.model.Feature.HAS_EMAIL in rejected.features)
+        assertFalse("entity.email" in rejected.metadata)
+        assertTrue(rejected.objects.isEmpty())
+    }
+
+    @Test
+    fun `stored OCR email is validated but manual address is preserved`() = kotlinx.coroutines.runBlocking {
+        val bad = "З@р.рец.страв"
+        val extractor = object : EntityExtractor {
+            override suspend fun extract(text: String): List<Entity> = listOf(Entity(EntityType.EMAIL, bad))
+        }
+        val input = com.point.core.model.PointObject(
+            "scan", "image/png", com.point.core.model.ValueRef("scan.png"),
+            com.point.core.model.ObjectState(com.point.core.model.ObjectKind.IMAGE),
+            metadata = mapOf(META_OCR_TEXT_REF to "missing-fixture.txt", "entity.email" to bad),
+        )
+        assertEquals(null, firstEntity(extractor, input, EntityType.EMAIL))
+        assertEquals("info@example.com", firstEntity(extractor,
+            input.copy(metadata = input.metadata + ("entity.email" to "info@example.com")), EntityType.EMAIL))
+        assertEquals("a@localhost", firstEntity(extractor,
+            input.copy(metadata = mapOf("entity.email" to "a@localhost")), EntityType.EMAIL))
+    }
+
+    @Test
     fun `plausibleEntities keeps the good and drops the noise`() {
         val filtered = plausibleEntities(
             listOf(phone("+380671234567"), phone("4507 1234"), address("г."), address("Львов, площадь Рынок 1")),

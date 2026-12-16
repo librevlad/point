@@ -39,15 +39,17 @@ suspend fun firstEntity(extractor: EntityExtractor, input: PointObject, type: En
 
     // Уже добытое знание — первый источник: узел ссылки из QR — не файл, и «Открыть
     // ссылку» отвечало «Ссылка не найдена» рядом с «Нашёл ссылку» (скрин 2026-08-09).
-    type.asMetaKey()?.let { key ->
-        input.metadata[key]?.takeIf { it.isNotBlank() }?.let { return it }
-    }
-
-    if (type.asExtractedKind() == input.state.kind) return input.uri.value.takeIf { it.isNotBlank() }
-    val text = entitySourceText(input)
-    if (text.isBlank()) return null
     val fromOcr = input.provenance == com.point.core.model.Provenance.OCR ||
         input.metadata.containsKey(META_OCR_TEXT_REF) || input.metadata.containsKey(META_OCR_ATOMS_REF)
+    fun acceptable(value: String): Boolean = value.isNotBlank() &&
+        (!fromOcr || Entity(type, value).isPlausibleOcrEmail())
+    type.asMetaKey()?.let { key ->
+        input.metadata[key]?.takeIf(::acceptable)?.let { return it }
+    }
+
+    if (type.asExtractedKind() == input.state.kind) return input.uri.value.takeIf(::acceptable)
+    val text = entitySourceText(input)
+    if (text.isBlank()) return null
     return extractor.extract(text).firstOrNull {
         it.type == type && (!fromOcr || it.isPlausibleOcrEmail())
     }?.value
