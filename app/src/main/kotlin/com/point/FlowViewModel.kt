@@ -365,7 +365,9 @@ class FlowViewModel @Inject constructor(
     }
 
     fun restoreJourney() {
+        if (freshShareArrived || stack.isNotEmpty()) return
         viewModelScope.launch {
+            if (freshShareArrived || stack.isNotEmpty()) return@launch
             val frames = runCatching { flowSnapshot.load() }.getOrDefault(emptyList())
             if (frames.isEmpty() || freshShareArrived || stack.isNotEmpty()) return@launch
 
@@ -399,15 +401,24 @@ class FlowViewModel @Inject constructor(
     }
 
     fun onSharedText(text: String) {
-        val path = runCatching { sharedTexts.create(text) }.getOrNull()
-        if (path == null) {
-            _ui.update { it.copy(message = tr("Не удалось принять текст"), messageOutcome = Outcome.FAILED) }
-            return
-        }
-        onShared(
-            java.io.File(path).toURI().toString(),
-            "text/plain",
+        acceptShared(
+            mime = "text/plain",
             name = com.point.core.flow.textObjectName(text),
+            source = {
+                var path: String? = null
+                try {
+                    withContext(ioDispatcher) {
+                        path = runCatching { sharedTexts.create(text) }.getOrNull()
+                        path?.let { java.io.File(it).toURI().toString() }
+                    }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    // Cancellation can discard the result of withContext after the file exists.
+                    withContext(NonCancellable + ioDispatcher) {
+                        path?.let { runCatching { java.io.File(it).delete() } }
+                    }
+                    throw cancelled
+                }
+            },
         )
     }
 
@@ -436,6 +447,14 @@ class FlowViewModel @Inject constructor(
          * потеря знания при переносе — дефект. Вливается единым mergeKnowledge.
          */
         carried: Map<String, String> = emptyMap(),
+    ) = acceptShared(mime, autoAction, name, carried) { sourceUri }
+
+    private fun acceptShared(
+        mime: String,
+        autoAction: String? = null,
+        name: String? = null,
+        carried: Map<String, String> = emptyMap(),
+        source: suspend () -> String?,
     ) {
         freshShareArrived = true
 
@@ -447,6 +466,12 @@ class FlowViewModel @Inject constructor(
         // всё это время человек видел голое «Открываю…» без единого способа выйти.
         raiseBusy(tr("Открываю…"), cancelable = true)
         trackWork {
+            val sourceUri = source()
+            if (!owns(voice)) return@trackWork
+            if (sourceUri == null) {
+                _ui.update { it.copy(busy = null, busyStage = null, message = tr("Не удалось принять текст"), messageOutcome = Outcome.FAILED) }
+                return@trackWork
+            }
             (name ?: runCatching { store.nameOf(sourceUri) }.getOrNull())
                 ?.takeIf { it.isNotBlank() }
                 ?.let { known -> _ui.update { it.copy(busy = tr("Открываю {0}…", known)) } }

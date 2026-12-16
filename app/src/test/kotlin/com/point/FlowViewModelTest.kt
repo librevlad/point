@@ -783,6 +783,18 @@ class FlowViewModelTest {
 
         assertEquals(ObjectKind.IMAGE, vm.ui.value.frame?.obj?.state?.kind)
         assertEquals(1, vm.ui.value.path.size)
+        assertEquals(0, snapshot.loads)
+    }
+
+    @Test fun `fresh shared text skips stale snapshot before cache IO`() = runTest(dispatcher) {
+        val texts = FakeSharedTexts()
+        val vm = vm(sharedTexts = texts)
+        vm.onSharedText("Synthetic text")
+        vm.restoreJourney()
+        assertTrue(texts.files().isEmpty())
+        advanceUntilIdle()
+        assertEquals(0, snapshot.loads)
+        assertTrue(texts.files().isNotEmpty())
     }
 
     @Test fun `every step persists the journey, ending the flow clears it`() = runTest(dispatcher) {
@@ -6556,7 +6568,11 @@ private class FakeFlowSnapshotStore : com.point.core.flow.FlowSnapshotStore {
     val saved = mutableListOf<List<com.point.core.model.FlowSnapshotFrame>>()
     var cleared = false
     override suspend fun save(frames: List<com.point.core.model.FlowSnapshotFrame>) { saved += frames }
-    override suspend fun load() = frames
+    var loads = 0
+    override suspend fun load(): List<com.point.core.model.FlowSnapshotFrame> {
+        loads++
+        return frames
+    }
     override suspend fun clear() { cleared = true; frames = emptyList() }
 }
 
