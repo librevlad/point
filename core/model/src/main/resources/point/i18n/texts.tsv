@@ -1475,3 +1475,6 @@ Whisper слушает по ключу Groq	Whisper слухає за ключе
 Сервер Point отказал — попробуйте ещё раз.	Сервер Point відхилив запит — спробуйте ще раз.	Point server refused the request. Try again.
 Ответ телефону не доставлен: {0}	Відповідь телефону не доставлено: {0}	Reply not delivered to phone: {0}
 Сервер Point занят — повтор через {0} с	Сервер Point зайнятий — повтор через {0} с	Point server is busy. Retrying in {0} s.
+
+Файл превышает допустимый размер — выберите файл меньшего размера.	Файл перевищує допустимий розмір — виберіть файл меншого розміру.	The file exceeds the size limit. Choose a smaller file.
+Повторить	Повторити	Retry

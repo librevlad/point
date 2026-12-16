@@ -248,8 +248,29 @@ fun SearchField(query: String, onQuery: (String) -> Unit, placeholder: String, m
 
 /** Сообщение окна: капсула стекла внизу, гаснет сама или по щелчку. */
 @Composable
-fun MessageBar(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
+fun MessageBar(
+    text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier,
+    persistent: Boolean = false, onRetry: (() -> Unit)? = null, retryEnabled: Boolean = true,
+) {
     val shape = RoundedCornerShape(14.dp)
+    if (persistent) {
+        Column(
+            modifier.clip(shape).background(Color(0xF0302936))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), shape)
+                .padding(horizontal = 14.dp, vertical = 9.dp),
+        ) {
+            Text(text, style = PointType.small.copy(color = PointColors.text))
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                if (onRetry != null) {
+                    androidx.compose.material3.TextButton(onClick = onRetry, enabled = retryEnabled) {
+                        Text(tr("Повторить"))
+                    }
+                }
+                androidx.compose.material3.TextButton(onClick = onDismiss) { Text(tr("Закрыть")) }
+            }
+        }
+        return
+    }
     Text(
         text,
         style = PointType.small.copy(color = PointColors.text),

@@ -88,15 +88,30 @@ class ObjectActionsHierarchyTest {
                 mapOf("name" to "qa.txt"),
             ))
             pc.onReceived(item, ObjectSource.LOCAL)
-            pc.runRemoteActionNow(capability.id.value, item)
+            pc.onBubble(item, pc.bubblesFor(item).first { it.capabilityId == capability.id })
+            compose.waitUntil(timeoutMillis = 10_000) { pc.failureNotice.value != null }
             org.junit.Assert.assertEquals(1, requests.get())
-            val expected = com.point.core.model.tr("Сервер Point не принял файл: {0}", words)
+            val expected = com.point.core.flow.serverRefusedDrop("", 507)
             org.junit.Assert.assertEquals(expected, pc.message.value)
+            org.junit.Assert.assertFalse(expected.contains(words))
             compose.mainClock.autoAdvance = false
             compose.setContent { PointDesktopTheme { WindowMessage(pc) } }
             compose.mainClock.advanceTimeByFrame()
             compose.waitForIdle()
             compose.onNodeWithText(expected).assertIsDisplayed()
+            compose.mainClock.advanceTimeBy(com.point.desktop.MESSAGE_LIVES_MS + 1000)
+            compose.waitForIdle()
+            compose.onNodeWithText(expected).assertIsDisplayed()
+            compose.onNodeWithText(com.point.core.model.tr("Повторить")).performClick()
+            compose.waitUntil(timeoutMillis = 10_000) { requests.get() == 2 && pc.failureNotice.value != null }
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            compose.onNodeWithText(expected).assertIsDisplayed()
+            compose.onNodeWithText(com.point.core.model.tr("Закрыть")).performClick()
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+            org.junit.Assert.assertNull(pc.message.value)
+            org.junit.Assert.assertEquals(2, requests.get())
         } finally {
             server.stop(0)
             file.delete()

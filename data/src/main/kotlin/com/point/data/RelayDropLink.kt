@@ -71,7 +71,7 @@ class RelayDropLink(
                 retryAfter = com.point.core.flow.relayBusyRetrySeconds(code, answer, c.getHeaderField("Retry-After"))
                 c.disconnect()
                 when {
-                    code !in 200..299 -> DropOutcome.Refused(com.point.core.flow.serverRefusedDrop(answer))
+                    code !in 200..299 -> DropOutcome.Refused(com.point.core.flow.serverRefusedDrop(answer, code))
                     answer.isBlank() -> DropOutcome.Refused(com.point.core.flow.serverRefusedDrop(""))
                     else -> DropOutcome.Given("$base/d/$answer")
                 }
